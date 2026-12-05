@@ -101,10 +101,16 @@ npm install
 npm start
 ```
 
-Parcel starts the frontend at `http://localhost:1234`. Open that address in
+Vite starts the frontend at `http://localhost:1234`. Open that address in
 your browser after both services are running.
 
 ## How a Plan Is Created
+
+Production builds use the built-in browser planner by default. To connect a
+deployed FastAPI backend, set `VITE_API_BASE_URL` to its public HTTPS base URL
+in the frontend's build environment and rebuild. Configure the backend's
+`ALLOWED_ORIGINS` to include the frontend origin. The current server history
+routes require access controls before exposing them to public users.
 
 1. The form collects the user's profile and preferences.
 2. The frontend sends the profile to the FastAPI backend.

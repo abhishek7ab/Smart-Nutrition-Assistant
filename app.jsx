@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import "./styles/index.css";
 import { t, setLang, dayShort } from "./i18n.js";
+import { resolveApiOrigin } from "./api-origin.mjs";
 import {
   generateClientSingleDayPlan,
   generateClientWeeklyPlan,
@@ -8,9 +9,15 @@ import {
   getAllCatalogMeals
 } from "./nutritionEngineClient.js";
 
-const API_BASE = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-  ? "http://127.0.0.1:8000"
-  : `http://${window.location.hostname}:8000`;
+const API_BASE = resolveApiOrigin(import.meta.env.VITE_API_BASE_URL, import.meta.env.DEV);
+
+function requestPlanApi(path, options) {
+  if (!API_BASE) return Promise.resolve(null);
+  return fetch(`${API_BASE}${path}`, {
+    ...options,
+    signal: AbortSignal.timeout(10000),
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Small inline icon set (keeps the interface free of emoji clutter)
@@ -1250,14 +1257,14 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
   const targetCal = currentDayData.target_calories || plan.target_calories || 2000;
 
   return (
-    <div id="results-dashboard" className="result-card">
-      <div className="result-header">
+    <div id="results-dashboard" className="result-card scroll-mt-24 !p-4 sm:!p-6 lg:!p-8">
+      <div className="result-header rounded-2xl bg-[var(--bg-secondary)] px-4 pt-4 sm:px-6 sm:pt-6">
         <div className="title-row">
           <div>
             <h2>{isWeekly ? t("Your 7-day nutrition plan") : t("Your daily nutrition plan")}</h2>
             <p className="plan-subtitle">{t("Prepared for")} <b>{plan.user_id}</b> · {plan.date}</p>
           </div>
-          <div className="action-buttons">
+          <div className="action-buttons flex-wrap">
             <button
               className="icon-btn fridge-sheet-btn"
               type="button"
@@ -1287,6 +1294,7 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
                   key={day}
                   type="button"
                   className={`day-pill ${selectedDay === day ? "active" : ""}`}
+                  aria-pressed={selectedDay === day}
                   onClick={() => setSelectedDay(day)}
                 >
                   <span className="day-name">{dayShort(day)}</span>
@@ -1373,7 +1381,7 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
           <MealTimelineVisualizer meals={currentMeals} />
 
           {/* Meals List */}
-          <div className="meals-list">
+          <div className="meals-list !gap-4">
             {currentMeals.map((meal, idx) => {
               const lower = (meal.name || "").toLowerCase();
               let slot = t("Meal {n}", { n: idx + 1 });
@@ -1406,9 +1414,9 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
               const fW = Math.max(0, 100 - pW - cW);
 
               return (
-                <div className={`meal-item ${meal.unavailable ? "meal-blocked" : ""}`} key={idx}>
+                <article className={`meal-item !p-4 sm:!p-6 ${meal.unavailable ? "meal-blocked" : ""}`} key={idx}>
                   <div className="meal-header">
-                    <div className="meal-title-group">
+                    <div className="meal-title-group !min-w-0">
                       <div className="meal-heading-wrapper">
                         <span className="meal-slot-tag">{slot}</span>
                         <h3 className="meal-title">{t(cleanTitle)}</h3>
@@ -1435,7 +1443,7 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
                       </div>
                     </div>
 
-                    <div className="meal-header-actions">
+                    <div className="meal-header-actions flex-wrap">
                       <span className="cal-badge">{meal.approx_calories} {t("kcal")}</span>
                       {!meal.unavailable && (
                         <>
@@ -1510,7 +1518,7 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
                       )}
                     </div>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
@@ -1522,7 +1530,7 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
               <h3>{isWeekly ? t("Weekly grocery list") : t("Grocery list")}</h3>
               <p className="grocery-subtitle">{t("Everything you need for the meals in this plan")}</p>
             </div>
-            <button className="copy-grocery-btn" type="button" onClick={copyGroceryList}>
+            <button className="copy-grocery-btn w-full sm:w-auto" type="button" onClick={copyGroceryList}>
               {t("Copy list")}
             </button>
           </div>
@@ -2709,9 +2717,9 @@ function App() {
 
   useEffect(() => {
     const name = (form.name || "").trim();
-    if (!name) return;
+    if (!name || !API_BASE) return;
     let cancelled = false;
-    fetch(`${API_BASE}/plans?name=${encodeURIComponent(name)}`)
+    requestPlanApi(`/plans?name=${encodeURIComponent(name)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data?.plans) return;
@@ -2844,14 +2852,14 @@ function App() {
 
     // 1. Try fetching from FastAPI backend server
     try {
-      const endpoint = type === "7day" ? `${API_BASE}/generate_weekly_plan` : `${API_BASE}/generate_plan`;
-      const res = await fetch(endpoint, {
+      const endpoint = type === "7day" ? "/generate_weekly_plan" : "/generate_plan";
+      const res = await requestPlanApi(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
-      if (res.ok) {
+      if (res?.ok) {
         result = await res.json();
       }
     } catch (e) {
@@ -2909,13 +2917,13 @@ function App() {
         meal_name: mealName,
       };
 
-      const res = await fetch(`${API_BASE}/swap_meal`, {
+      const res = await requestPlanApi("/swap_meal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
-      if (res.ok) {
+      if (res?.ok) {
         newMeal = await res.json();
       }
     } catch (e) {
