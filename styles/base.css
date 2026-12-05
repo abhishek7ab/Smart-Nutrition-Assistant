@@ -23,7 +23,7 @@ html, body {
   color: var(--text-body);
 }
 
-.container {
+.app-container {
   width: 100%;
 }
 

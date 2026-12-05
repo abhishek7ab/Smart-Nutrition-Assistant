@@ -2899,7 +2899,7 @@ function App() {
 
   return (
     <div className={`app theme-${theme}`}>
-      <div className="container">
+      <div className="app-container">
         {/* Global Header */}
         <header className="global-header" onKeyDown={(event) => {
           if (event.key === "Escape" && navOpen) closeMobileNav();
