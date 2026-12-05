@@ -78,6 +78,30 @@ function parseIngredient(text) {
   return { amount, unit: parts ? units[parts[1].toLowerCase()] : "", name: parts ? parts[2] : match[2] };
 }
 
+function formatIngredient({ amount, unit, name }) {
+  const quantity = amount === null ? null : Number(amount.toFixed(2));
+  const displayUnit = unit === "cup" && quantity > 1 ? "cups" : unit;
+  return [quantity, displayUnit, name].filter(value => value !== null && value !== "").join(" ");
+}
+
+export function scaledIngredientText(ingredient, multiplier = 1) {
+  const text = ingredientText(ingredient);
+  if (multiplier === 1) return text;
+  const item = parseIngredient(text);
+  if (item.amount === null) return text;
+  return formatIngredient({ ...item, amount: item.amount * multiplier });
+}
+
+export function browserSwapPreferences(profile) {
+  return {
+    diet: profile.diet,
+    allergies: [...(profile.allergies ?? [])],
+    conditions: [...(profile.conditions ?? [])],
+    cuisine: profile.cuisine,
+    budget: profile.budget,
+  };
+}
+
 export function aggregateIngredients(meals) {
   const items = new Map();
   for (const meal of meals) {
@@ -92,11 +116,7 @@ export function aggregateIngredients(meals) {
       items.set(key, item);
     }
   }
-  return Array.from(items, ([key, item]) => {
-    const quantity = item.amount === null ? null : Number(item.amount.toFixed(2));
-    const unit = item.unit === "cup" && quantity > 1 ? "cups" : item.unit;
-    return { key, name: item.name, text: [quantity, unit, item.name].filter(value => value !== null && value !== "").join(" ") };
-  });
+  return Array.from(items, ([key, item]) => ({ key, name: item.name, text: formatIngredient(item) }));
 }
 
 export function matchPantry(ingredients, pantry) {

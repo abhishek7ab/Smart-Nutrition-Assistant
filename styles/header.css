@@ -220,6 +220,9 @@
 }
 
 .mobile-nav-dropdown.open { display: block; }
+@media (min-width: 861px) {
+  .mobile-nav-dropdown.open { display: none; }
+}
 
 .mobile-nav-dropdown button {
   display: block;

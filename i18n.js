@@ -40,6 +40,20 @@ export function dayShort(day) {
 }
 
 const MR_STRINGS = {
+  "Ingredient amounts reflect your planned portion.": "साहित्याचे प्रमाण तुमच्या योजनेनुसार दिले आहे.",
+  "Kitchen Cooking Mode": "टप्प्याटप्प्याने स्वयंपाक",
+  "Meal plan views": "आहार योजना पाहण्याचे पर्याय",
+  "Rename": "नाव बदला",
+  "Delete": "काढून टाका",
+  "Cancel": "रद्द करा",
+  "Plan name": "योजनेचे नाव",
+  "Rename saved plan": "जतन केलेल्या योजनेचे नाव बदला",
+  "Delete saved plan": "जतन केलेली योजना काढा",
+  "Save name": "नाव जतन करा",
+  "Saved plan renamed.": "जतन केलेल्या योजनेचे नाव बदलले.",
+  "Saved plan deleted.": "जतन केलेली योजना काढली.",
+  "Remove {name} from this browser?": "या ब्राउझरमधून {name} काढायचे का?",
+  "Saved plans include the diet and exclusions used for meal swaps.": "जेवण बदलताना वापरलेले आहाराचे नियम आणि वगळलेले पदार्थ जतन केलेल्या योजनेत असतात.",
   "Choose your dietary approach": "तुमच्या आहाराचा प्रकार निवडा",
   "Build a daily or weekly meal plan with recipes, estimated nutrition, and a grocery list.": "पाककृती, अंदाजित पोषणमूल्ये आणि किराणा यादीसह दैनिक किंवा साप्ताहिक आहार योजना तयार करा.",
   "Check these values: {fields}. Use a whole number for age.": "ही मूल्ये तपासा: {fields}. वय पूर्णांकात लिहा.",

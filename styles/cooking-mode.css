@@ -151,6 +151,9 @@
 }
 
 .kitchen-check-item {
+  width: 100%;
+  color: inherit;
+  text-align: start;
   display: flex;
   align-items: flex-start;
   gap: 10px;

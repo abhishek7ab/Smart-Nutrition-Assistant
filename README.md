@@ -114,6 +114,9 @@ storage even when a server generates the plan. The API no longer writes plans
 or makes historical records available by name or ID. Existing database files
 are left in place.
 
+New saved plans retain only the preferences needed to swap meals after reopening
+them in the same browser. Earlier plans can still be viewed, renamed, or deleted.
+
 1. The form collects the user's profile and preferences.
 2. The browser uses the built-in planner or sends the profile to the configured FastAPI backend.
 3. The planner estimates daily calories from the user's measurements and goal.

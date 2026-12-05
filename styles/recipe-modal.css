@@ -1,5 +1,19 @@
 /* styles/recipe-modal.css — Recipe detail modal */
 
+.planner-dialog {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+}
+
+.planner-dialog:not([open]) { display: none; }
+.planner-dialog::backdrop { background: transparent; }
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

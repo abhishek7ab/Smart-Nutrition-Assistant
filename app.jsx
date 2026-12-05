@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from "react";
 import "./styles/index.css";
 import { t, setLang, dayShort } from "./i18n.js";
 import { resolveApiOrigin } from "./api-origin.mjs";
-import { adjustPortions, aggregateIngredients, displayMeasurement, ingredientText, invalidMeasurements, matchPantry, mealTotals, measurementLimits, toMetricMeasurement } from "./planner-review.mjs";
+import { adjustPortions, aggregateIngredients, browserSwapPreferences, displayMeasurement, invalidMeasurements, matchPantry, mealTotals, measurementLimits, scaledIngredientText, toMetricMeasurement } from "./planner-review.mjs";
 import {
   filterAllergies,
   generateClientSingleDayPlan,
@@ -23,6 +23,31 @@ function requestPlanApi(path, options) {
 
 function createBrowserPlanId() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, "0")).join("");
+}
+
+function PlannerDialog({ className, label, onClose, dismissOnBackdrop = false, children }) {
+  const dialogRef = useRef(null);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    const opener = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className={`planner-dialog ${className}`}
+      aria-label={label}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (dismissOnBackdrop && event.target === event.currentTarget) onClose(); }}
+    >
+      {children}
+    </dialog>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -596,17 +621,6 @@ function KitchenCookingMode({ meal, onClose }) {
 
   const totalSteps = instructions.length;
 
-  // Escape key closes cooking mode, arrow keys navigate
-  useEffect(() => {
-    const handleKey = (e) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight" && currentStep < totalSteps - 1) setCurrentStep((s) => s + 1);
-      if (e.key === "ArrowLeft" && currentStep > 0) setCurrentStep((s) => s - 1);
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [currentStep, totalSteps, onClose]);
-
   // Web Audio chime for timer expiry
   const playTimerChime = useCallback(() => {
     try {
@@ -686,13 +700,13 @@ function KitchenCookingMode({ meal, onClose }) {
   const progressPct = Math.round(((currentStep + 1) / totalSteps) * 100);
 
   return (
-    <div className="kitchen-overlay" role="dialog" aria-modal="true" aria-label="Kitchen Cooking Mode">
+    <PlannerDialog className="kitchen-overlay" label={t("Kitchen Cooking Mode")} onClose={onClose}>
       <header className="kitchen-header">
         <div className="kitchen-title-box">
           <span className="kitchen-badge">{t("🍳 Interactive Kitchen Mode")}</span>
-          <h1 className="kitchen-recipe-title">{meal.name}</h1>
+          <h1 className="kitchen-recipe-title">{t(meal.name)}</h1>
           {meal.serving_multiplier && (
-            <p>{t("This recipe lists the base amounts. Multiply them by {n} for your planned portion.", { n: Number(meal.serving_multiplier.toFixed(2)) })}</p>
+            <p>{t("Ingredient amounts reflect your planned portion.")}</p>
           )}
         </div>
         <div className="kitchen-header-actions">
@@ -706,7 +720,10 @@ function KitchenCookingMode({ meal, onClose }) {
         <div className="kitchen-progress-fill" style={{ width: `${progressPct}%` }} />
       </div>
 
-      <main className="kitchen-body">
+      <main className="kitchen-body" onKeyDown={(event) => {
+        if (event.key === "ArrowRight") setCurrentStep((step) => Math.min(totalSteps - 1, step + 1));
+        if (event.key === "ArrowLeft") setCurrentStep((step) => Math.max(0, step - 1));
+      }}>
         {/* Left Column: Prep Checklist */}
         <aside className="kitchen-ingredients-panel">
           <div className="kitchen-panel-header">
@@ -718,21 +735,19 @@ function KitchenCookingMode({ meal, onClose }) {
           </p>
           <ul className="kitchen-checklist">
             {ingredientsList.map((ing, i) => {
-              const text = typeof ing === "object" ? (ing.name || ing.item || JSON.stringify(ing)) : String(ing);
+              const text = scaledIngredientText(ing, meal.serving_multiplier);
               const isChecked = !!checkedIngredients[i];
               return (
-                <li
-                  key={i}
-                  className={`kitchen-check-item ${isChecked ? "checked" : ""}`}
-                  onClick={() => toggleIngredient(i)}
-                  role="checkbox"
-                  aria-checked={isChecked}
-                  tabIndex={0}
-                >
-                  <div className="kitchen-check-box">
-                    {isChecked && "✓"}
-                  </div>
-                  <span className="kitchen-check-text">{text}</span>
+                <li key={i}>
+                  <button
+                    type="button"
+                    className={`kitchen-check-item ${isChecked ? "checked" : ""}`}
+                    onClick={() => toggleIngredient(i)}
+                    aria-pressed={isChecked}
+                  >
+                    <span className="kitchen-check-box" aria-hidden="true">{isChecked && "✓"}</span>
+                    <span className="kitchen-check-text">{t(text)}</span>
+                  </button>
                 </li>
               );
             })}
@@ -828,7 +843,7 @@ function KitchenCookingMode({ meal, onClose }) {
           </footer>
         </section>
       </main>
-    </div>
+    </PlannerDialog>
   );
 }
 
@@ -872,8 +887,8 @@ function PrintableFridgeSheet({ plan, profile, onClose }) {
   };
 
   return (
-    <div className="fridge-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="fridge-sheet-container" onClick={(e) => e.stopPropagation()}>
+    <PlannerDialog className="fridge-modal-backdrop" label={t("Fridge Sheet")} onClose={onClose} dismissOnBackdrop>
+      <div className="fridge-sheet-container">
         {/* On-Screen Action Toolbar */}
         <div className="fridge-toolbar">
           <div className="fridge-toolbar-info">
@@ -1022,33 +1037,23 @@ function PrintableFridgeSheet({ plan, profile, onClose }) {
           </footer>
         </article>
       </div>
-    </div>
+    </PlannerDialog>
   );
 }
 
 // Recipe Instructions Modal
 function RecipeModal({ meal, onClose, onStartCooking }) {
-  // Close modal on Escape key
-  useEffect(() => {
-    if (!meal) return;
-    const handleKey = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [meal, onClose]);
-
   if (!meal) return null;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="recipe-modal" onClick={(e) => e.stopPropagation()}>
+    <PlannerDialog className="modal-backdrop" label={t(meal.name)} onClose={onClose} dismissOnBackdrop>
+      <div className="recipe-modal">
         <div className="recipe-modal-header">
           <div className="recipe-title-group">
             <span className="recipe-badge">{t(meal.difficulty || "Easy")}</span>
             <h2>{t(meal.name)}</h2>
           </div>
-          <button className="close-btn" type="button" onClick={onClose}>✕</button>
+          <button className="close-btn" type="button" aria-label={t("Close recipe")} onClick={onClose}>✕</button>
         </div>
 
         <div className="recipe-meta-row">
@@ -1080,7 +1085,7 @@ function RecipeModal({ meal, onClose, onStartCooking }) {
 
         <div className="recipe-body">
           {meal.serving_multiplier && (
-            <p>{t("This recipe lists the base amounts. Multiply them by {n} for your planned portion.", { n: Number(meal.serving_multiplier.toFixed(2)) })}</p>
+            <p>{t("Ingredient amounts reflect your planned portion.")}</p>
           )}
           <div className="recipe-section">
             <h3>{t("Ingredients")}</h3>
@@ -1088,7 +1093,7 @@ function RecipeModal({ meal, onClose, onStartCooking }) {
               {meal.ingredients && meal.ingredients.map((ing, i) => (
                 <li key={i}>
                   <span className="bullet">✓</span>
-                  <span>{t(typeof ing === "object" ? (ing.name || ing.item || JSON.stringify(ing)) : String(ing))}</span>
+                  <span>{t(scaledIngredientText(ing, meal.serving_multiplier))}</span>
                 </li>
               ))}
             </ul>
@@ -1124,19 +1129,14 @@ function RecipeModal({ meal, onClose, onStartCooking }) {
           <button
             className="btn-kitchen-mode-trigger"
             type="button"
-            onClick={() => {
-              if (onStartCooking) {
-                onClose();
-                onStartCooking(meal);
-              }
-            }}
+            onClick={() => onStartCooking?.(meal)}
           >
             {t("🍳 Start Kitchen Cooking Mode")}
           </button>
           <button className="secondary-btn" type="button" onClick={onClose}>{t("Close recipe")}</button>
         </div>
       </div>
-    </div>
+    </PlannerDialog>
   );
 }
 
@@ -1209,30 +1209,12 @@ function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, profile, onStartC
   const canAdjust = targetCal > 0 && difference !== 0 && Boolean(adjustPortions(currentMeals, targetCal));
 
   return (
-    <div id="results-dashboard" className="result-card scroll-mt-24 !p-4 sm:!p-6 lg:!p-8">
+    <div id="results-dashboard" tabIndex={-1} className="result-card scroll-mt-24 !p-4 sm:!p-6 lg:!p-8">
       <div className="result-header rounded-2xl bg-[var(--bg-secondary)] px-4 pt-4 sm:px-6 sm:pt-6">
         <div className="title-row">
           <div>
-            <h2>{isWeekly ? t("Your 7-day nutrition plan") : t("Your daily nutrition plan")}</h2>
+            <h2>{plan.title || (isWeekly ? t("Your 7-day nutrition plan") : t("Your daily nutrition plan"))}</h2>
             <p className="plan-subtitle">{t("Prepared for")} <b>{plan.user_id}</b> · {plan.date}</p>
-          </div>
-          <div className="action-buttons flex-wrap">
-            <button
-              className="icon-btn fridge-sheet-btn"
-              type="button"
-              onClick={() => onOpenFridgeSheet && onOpenFridgeSheet()}
-              title={t("View and print fridge-ready plan sheet with grocery checklist")}
-            >
-              <Icon.notebook /> {t("Fridge Sheet")}
-            </button>
-            <button
-              className="icon-btn print-btn"
-              type="button"
-              onClick={() => onOpenFridgeSheet ? onOpenFridgeSheet() : window.print()}
-              title={t("Print or save as PDF")}
-            >
-              <Icon.print /> {t("Print")}
-            </button>
           </div>
         </div>
 
@@ -1257,15 +1239,18 @@ function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, profile, onStartC
           </div>
         )}
 
-        {/* View Switcher Tabs */}
-        <div className="view-tabs" role="group" aria-label="Meal plan views">
+      </div>
+
+      <div className="result-actions-bar">
+        {isWeekly && <span className="result-active-day">{t("Day")}: {t(selectedDay)}</span>}
+        <div className="view-tabs" role="group" aria-label={t("Meal plan views")}>
           <button
             type="button"
             className={`tab-btn ${activeTab === "plan" ? "active" : ""}`}
             aria-pressed={activeTab === "plan"}
             onClick={() => setActiveTab("plan")}
           >
-            {isWeekly ? `${t(selectedDay)} · ${t("Meals")}` : t("Meals")}
+            {t("Meals")}
           </button>
           <button
             type="button"
@@ -1274,6 +1259,14 @@ function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, profile, onStartC
             onClick={() => setActiveTab("grocery")}
           >
             {t("Grocery list")}
+          </button>
+          <button
+            className="tab-btn"
+            type="button"
+            onClick={onOpenFridgeSheet}
+            aria-haspopup="dialog"
+          >
+            {t("Print")}
           </button>
         </div>
       </div>
@@ -1423,7 +1416,7 @@ function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, profile, onStartC
                         <div className="ingr-chips-wrap">
                           {meal.ingredients.map((ing, i) => (
                             <span className="ingr-chip" key={i}>
-                              {ingredientText(ing)}
+                              {t(scaledIngredientText(ing, meal.serving_multiplier))}
                             </span>
                           ))}
                         </div>
@@ -1555,10 +1548,7 @@ function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, profile, onStartC
         <RecipeModal
           meal={selectedRecipe}
           onClose={() => setSelectedRecipe(null)}
-          onStartCooking={(m) => {
-            setSelectedRecipe(null);
-            if (onStartCooking) onStartCooking(m);
-          }}
+          onStartCooking={onStartCooking}
         />
       )}
     </div>
@@ -1726,7 +1716,7 @@ function DietaryArchetypeStrip({ selectedArchetype, onSelectArchetype }) {
                 aria-pressed={isActive}
               >
                 <div className="archetype-circle-icon">
-                  <img src={arch.image} alt={arch.name} loading="lazy" />
+                  <img src={arch.image} alt="" loading="lazy" />
                 </div>
                 <div className="archetype-card-body">
                   <span className="archetype-guide-badge">{t("Guide")}</span>
@@ -2514,6 +2504,7 @@ function App() {
   const [generatingType, setGeneratingType] = useState("1day");
   const [history, setHistory] = useState(loadBrowserHistory);
   const [showHistory, setShowHistory] = useState(false);
+  const [historyAction, setHistoryAction] = useState(null);
   const [lang, setLangState] = useState(() => {
     try {
       const saved = localStorage.getItem("smart_nutrition_lang");
@@ -2527,6 +2518,7 @@ function App() {
   const [selectedArchetype, setSelectedArchetype] = useState("balanced");
   const [previewRecipe, setPreviewRecipe] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
+  const mobileNavButton = useRef(null);
   const [unitSystem, setUnitSystem] = useState("metric"); // "metric" | "imperial"
   const [eatenMeals, setEatenMeals] = useState({}); // { "mealName": true }
   const [cookingMeal, setCookingMeal] = useState(null);
@@ -2598,7 +2590,10 @@ function App() {
     if (type === "privacy") {
       setLegalModal({
         title: t("Privacy Policy"),
-        body: t("The app saves recent plans, hydration logs, and display preferences in this browser. Clear this site's browser data to remove them. The built-in planner calculates meals on this device. If a server is configured, your profile is sent to that server for planning and may be processed by its configured AI provider.")
+        body: [
+          t("The app saves recent plans, hydration logs, and display preferences in this browser. Clear this site's browser data to remove them. The built-in planner calculates meals on this device. If a server is configured, your profile is sent to that server for planning and may be processed by its configured AI provider."),
+          t("Saved plans include the diet and exclusions used for meal swaps."),
+        ].join(" ")
       });
     } else if (type === "terms") {
       setLegalModal({
@@ -2618,6 +2613,22 @@ function App() {
     const el = document.getElementById(sectionId) || (sectionId === "hero" ? document.querySelector(".hero-section") : null);
     if (el) {
       el.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+  const closeMobileNav = () => {
+    setNavOpen(false);
+    mobileNavButton.current?.focus();
+  };
+
+  const selectMobileSection = (sectionId) => {
+    setNavOpen(false);
+    const section = document.getElementById(sectionId);
+    const target = section?.querySelector("h2") || section;
+    if (target) {
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      section.scrollIntoView({ behavior: "smooth" });
     }
   };
 
@@ -2787,7 +2798,7 @@ function App() {
     }
 
     if (result && !result.error) {
-      setMealPlan({ ...result, browserId: createBrowserPlanId() });
+      setMealPlan({ ...result, browserId: createBrowserPlanId(), swapPreferences: browserSwapPreferences(payload) });
       setPlanProfile(payload);
       setEatenMeals({}); // Reset tracker for new plan
       setSelectedDay(Object.keys(result.days || {})[0] || "Monday");
@@ -2806,36 +2817,29 @@ function App() {
   };
 
   const handleSwapMeal = async (idx, mealName, dayName) => {
-    if (!planProfile) return;
-    const profilePayload = planProfile;
+    const preferences = mealPlan?.swapPreferences;
+    if (!preferences) return;
     const planId = mealPlan?.browserId;
 
     let newMeal = null;
 
     // Try backend swap
-    try {
-      const payload = {
-        profile: profilePayload,
-        meal_index: idx,
-        meal_name: mealName,
-      };
-
-      const res = await requestPlanApi("/swap_meal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      if (res?.ok) {
-        newMeal = await res.json();
+    if (planProfile) {
+      try {
+        const res = await requestPlanApi("/swap_meal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile: planProfile, meal_index: idx, meal_name: mealName }),
+        });
+        if (res?.ok) newMeal = await res.json();
+      } catch {
+        // Use the same browser matcher available when resuming a plan.
       }
-    } catch (e) {
-      console.log("Using client swap fallback:", e);
     }
 
     // Client fallback swap
     if (!newMeal || newMeal.error) {
-      newMeal = generateClientMealSwap(profilePayload, idx, mealName);
+      newMeal = generateClientMealSwap(preferences, idx, mealName);
     }
 
     if (newMeal && !newMeal.error) {
@@ -2851,11 +2855,35 @@ function App() {
     setMealPlan((previous) => previous ? updatePlanMeals(previous, dayName, adjustPortions) : previous);
   };
 
+  const completeHistoryAction = (event) => {
+    event.preventDefault();
+    const { kind, planId, title } = historyAction;
+    if (kind === "rename") {
+      const name = title.trim();
+      if (!name) return;
+      setHistory((plans) => plans.map((plan) => plan.browserId === planId ? { ...plan, title: name } : plan));
+      setMealPlan((plan) => plan?.browserId === planId ? { ...plan, title: name } : plan);
+      setStatusMessage(t("Saved plan renamed."));
+    } else {
+      setHistory((plans) => plans.filter((plan) => plan.browserId !== planId));
+      if (mealPlan?.browserId === planId) {
+        setMealPlan(null);
+        setPlanProfile(null);
+        setEatenMeals({});
+      }
+      setStatusMessage(t("Saved plan deleted."));
+      requestAnimationFrame(() => document.getElementById("history-drawer-toggle")?.focus());
+    }
+    setHistoryAction(null);
+  };
+
   return (
     <div className={`app theme-${theme}`}>
       <div className="container">
         {/* Global Header */}
-        <header className="global-header">
+        <header className="global-header" onKeyDown={(event) => {
+          if (event.key === "Escape" && navOpen) closeMobileNav();
+        }}>
           <div className="header-inner">
             <button
               className="brand-logo-group"
@@ -2915,8 +2943,10 @@ function App() {
               <button
                 className={`nav-hamburger ${navOpen ? "open" : ""}`}
                 type="button"
-                aria-label="Toggle navigation"
+                ref={mobileNavButton}
+                aria-label={t("Toggle navigation")}
                 aria-expanded={navOpen}
+                aria-controls="mobile-navigation"
                 onClick={() => setNavOpen((o) => !o)}
               >
                 <span /><span /><span />
@@ -2925,7 +2955,7 @@ function App() {
           </div>
 
           {/* Mobile dropdown */}
-          <nav className={`mobile-nav-dropdown ${navOpen ? "open" : ""}`} aria-label={t("Mobile navigation")}>
+          <nav id="mobile-navigation" className={`mobile-nav-dropdown ${navOpen ? "open" : ""}`} aria-label={t("Mobile navigation")}>
             {[
               { label: t("About"), id: "methodology" },
               { label: t("Meal plans"), id: "protocol-engine" },
@@ -2934,13 +2964,13 @@ function App() {
               { label: t("How it works"), id: "how-it-works" },
               { label: t("Create my plan"), id: "protocol-engine" },
             ].map(({ label, id }) => (
-              <button key={label} type="button" onClick={() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: "smooth" }); setNavOpen(false); }}>{label}</button>
+              <button key={label} type="button" onClick={() => selectMobileSection(id)}>{label}</button>
             ))}
             <button
               type="button"
               onClick={() => {
                 toggleTheme();
-                setNavOpen(false);
+                closeMobileNav();
               }}
             >
               {theme === "dark" ? t("☀️ Daylight mode") : t("🌙 Natural dark mode")}
@@ -2949,7 +2979,7 @@ function App() {
               type="button"
               onClick={() => {
                 toggleLang();
-                setNavOpen(false);
+                closeMobileNav();
               }}
             >
               {lang === "en" ? "🌐 मराठी" : "🌐 English"}
@@ -3026,7 +3056,7 @@ function App() {
                 {t("Demo profile")}
               </button>
               <button className="btn-reset-quick" type="button" onClick={resetForm}>
-                Reset
+                {t("Reset")}
               </button>
               <button
                 id="history-drawer-toggle"
@@ -3058,33 +3088,36 @@ function App() {
                 <p className="no-history">{t("No saved plans yet. Generate your first plan to see it here.")}</p>
               ) : (
                 <div className="history-list">
-                  {history.map((h, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      className="history-item"
-                      onClick={() => {
-                        setMealPlan(h);
-                        setPlanProfile(null);
-                        setEatenMeals({});
-                        setSelectedDay(Object.keys(h.days || {})[0] || "Monday");
-                        setShowHistory(false);
-                        setStatusMessage(t("Restored saved plan for {user} ({date})", { user: h.user_id, date: h.date }));
-                        setTimeout(() => {
-                          const resEl = document.getElementById("results-dashboard");
-                          if (resEl) {
-                            resEl.scrollIntoView({ behavior: "smooth", block: "start" });
-                          }
-                        }, 100);
-                      }}
-                    >
-                      <div>
-                        <strong>{h.user_id}</strong>
-                        <span className="history-date">{h.is_weekly ? t("7-day plan") : t("1-day plan")} · {h.date}</span>
+                  {history.map((h) => {
+                    const title = h.title || h.user_id;
+                    return (
+                      <div key={h.browserId} className="grid gap-2">
+                        <button type="button" className="history-item text-left" onClick={() => {
+                          setMealPlan(h);
+                          setPlanProfile(null);
+                          setEatenMeals({});
+                          setSelectedDay(Object.keys(h.days || {})[0] || "Monday");
+                          setShowHistory(false);
+                          setStatusMessage(t("Restored saved plan for {user} ({date})", { user: title, date: h.date }));
+                          requestAnimationFrame(() => {
+                            const results = document.getElementById("results-dashboard");
+                            results?.focus({ preventScroll: true });
+                            results?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          });
+                        }}>
+                          <span>
+                            <strong>{title}</strong>
+                            <span className="history-date">{h.is_weekly ? t("7-day plan") : t("1-day plan")} · {h.date}</span>
+                          </span>
+                          <span className="history-cal">{h.target_calories} {t("kcal")}</span>
+                        </button>
+                        <div className="flex gap-2">
+                          <button type="button" className="copy-grocery-btn" onClick={() => setHistoryAction({ kind: "rename", planId: h.browserId, title })}>{t("Rename")}</button>
+                          <button type="button" className="copy-grocery-btn" onClick={() => setHistoryAction({ kind: "delete", planId: h.browserId, title })}>{t("Delete")}</button>
+                        </div>
                       </div>
-                      <span className="history-cal">{h.target_calories} {t("kcal")}</span>
-                    </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -3329,7 +3362,7 @@ function App() {
             <MealPlanDisplay
               key={mealPlan.browserId}
               plan={mealPlan}
-              onSwapMeal={planProfile ? handleSwapMeal : undefined}
+              onSwapMeal={mealPlan.swapPreferences ? handleSwapMeal : undefined}
               onAdjustPortions={handleAdjustPortions}
               profile={form}
               selectedDay={selectedDay}
@@ -3429,13 +3462,34 @@ function App() {
           />
         )}
 
+        {historyAction && (
+          <PlannerDialog className="modal-backdrop" label={t(historyAction.kind === "rename" ? "Rename saved plan" : "Delete saved plan")} onClose={() => setHistoryAction(null)}>
+            <form className="recipe-modal" onSubmit={completeHistoryAction}>
+              <h2>{t(historyAction.kind === "rename" ? "Rename saved plan" : "Delete saved plan")}</h2>
+              {historyAction.kind === "rename" ? (
+                <label className="field mt-4">
+                  {t("Plan name")}
+                  <input value={historyAction.title} maxLength={60} required
+                    onChange={(event) => setHistoryAction({ ...historyAction, title: event.target.value })} />
+                </label>
+              ) : (
+                <p className="mt-4">{t("Remove {name} from this browser?", { name: historyAction.title })}</p>
+              )}
+              <div className="recipe-modal-footer">
+                <button type="button" className="secondary-btn" onClick={() => setHistoryAction(null)}>{t("Cancel")}</button>
+                <button type="submit" className="btn-kitchen-mode-trigger">{t(historyAction.kind === "rename" ? "Save name" : "Delete")}</button>
+              </div>
+            </form>
+          </PlannerDialog>
+        )}
+
         {/* Institutional Informational Modal (Privacy / Terms / Contact) */}
         {legalModal && (
-          <div className="modal-backdrop" onClick={() => setLegalModal(null)} role="dialog" aria-modal="true">
-            <div className="recipe-modal" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
+          <PlannerDialog className="modal-backdrop" label={legalModal.title} onClose={() => setLegalModal(null)} dismissOnBackdrop>
+            <div className="recipe-modal" style={{ maxWidth: 540 }}>
               <div className="recipe-modal-header">
                 <h2>{legalModal.title}</h2>
-                <button className="close-btn" type="button" onClick={() => setLegalModal(null)}>✕</button>
+                <button className="close-btn" type="button" aria-label={t("Close")} onClick={() => setLegalModal(null)}>✕</button>
               </div>
               <div style={{ padding: "18px 0", fontSize: "0.95rem", lineHeight: 1.7, color: "var(--text-body)" }}>
                 {legalModal.body}
@@ -3447,11 +3501,11 @@ function App() {
               </div>
               <div className="recipe-modal-footer">
                 <button className="secondary-btn" type="button" onClick={() => setLegalModal(null)}>
-                  Close
+                  {t("Close")}
                 </button>
               </div>
             </div>
-          </div>
+          </PlannerDialog>
         )}
       </div>
     </div>

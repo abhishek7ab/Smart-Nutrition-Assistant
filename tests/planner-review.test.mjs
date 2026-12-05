@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { displayMeasurement, toMetricMeasurement, invalidMeasurements, mealTotals, adjustPortions, aggregateIngredients, matchPantry } from "../planner-review.mjs";
+import { displayMeasurement, toMetricMeasurement, invalidMeasurements, mealTotals, adjustPortions, aggregateIngredients, matchPantry, scaledIngredientText, browserSwapPreferences } from "../planner-review.mjs";
 
 test("displaying imperial units preserves canonical measurements", () => {
   assert.equal(displayMeasurement(74, "weight_kg", "imperial"), 163.14);
@@ -37,4 +37,21 @@ test("grocery quantities combine across meals and retain distinct units", () => 
 test("pantry matches report missing ingredients without matching inside words", () => {
   const match = matchPantry(["1 cup rice", "100 g paneer", "salt to taste"], ["rice", "pea"]);
   assert.deepEqual(match, { found: ["1 cup rice"], missing: ["100 g paneer", "salt to taste"] });
+});
+
+test("cooking quantities use the shopping-list conversion rules", () => {
+  assert.equal(scaledIngredientText("150g paneer", 1.6), "240 g paneer");
+  assert.equal(scaledIngredientText({ name: "rice", amount: "½ cup" }, 2), "1 cup rice");
+  assert.equal(scaledIngredientText("salt to taste", 2), "salt to taste");
+  assert.equal(scaledIngredientText("2–3 green chillies", 1.5), "2–3 green chillies");
+  assert.equal(scaledIngredientText("150g paneer"), "150g paneer");
+});
+
+test("saved swap preferences omit names and body measurements", () => {
+  const allergies = ["nuts"];
+  const saved = browserSwapPreferences({ name: "Example", age: 29, weight_kg: 70, height_cm: 175,
+    diet: "indian vegetarian", allergies, conditions: ["thyroid"], cuisine: "indian", budget: "low" });
+  assert.deepEqual(saved, { diet: "indian vegetarian", allergies: ["nuts"], conditions: ["thyroid"], cuisine: "indian", budget: "low" });
+  allergies.push("milk");
+  assert.deepEqual(saved.allergies, ["nuts"]);
 });
