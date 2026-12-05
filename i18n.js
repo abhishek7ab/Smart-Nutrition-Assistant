@@ -40,6 +40,17 @@ export function dayShort(day) {
 }
 
 const MR_STRINGS = {
+  "Your ingredients": "तुमच्याकडील साहित्य",
+  "Ingredient name": "साहित्याचे नाव",
+  "e.g. sweet potato": "उदा. रताळे",
+  "Add ingredient": "साहित्य जोडा",
+  "Add": "जोडा",
+  "Remove {ingredient}": "{ingredient} काढा",
+  "Recipe matches": "जुळणाऱ्या पाककृती",
+  "{n} recipes": "{n} पाककृती",
+  "Ingredients matched": "जुळलेले साहित्य",
+  "Cook": "बनवा",
+  "Add a few ingredients to get started.": "सुरू करण्यासाठी काही पदार्थ जोडा.",
   "Ingredient amounts reflect your planned portion.": "साहित्याचे प्रमाण तुमच्या योजनेनुसार दिले आहे.",
   "Kitchen Cooking Mode": "टप्प्याटप्प्याने स्वयंपाक",
   "Meal plan views": "आहार योजना पाहण्याचे पर्याय",

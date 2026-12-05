@@ -1,349 +1,289 @@
-/* styles/pantry-matcher.css — "What's in My Fridge?" Smart Pantry Matcher */
-
+/* Pantry workspace and recipe readiness */
 .pantry-matcher-section {
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 44px 20px 48px;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: clamp(28px, 5vw, 66px) 20px;
 }
 
 .pantry-matcher-card {
-  background: var(--card-bg);
+  padding: clamp(16px, 3.2vw, 40px);
   border: 1px solid var(--card-border);
   border-radius: var(--radius-xl);
-  padding: 28px 32px;
-  box-shadow: var(--card-shadow);
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
+  background: var(--card-bg);
 }
 
 .pantry-header {
-  max-width: 640px;
+  margin-bottom: clamp(22px, 3vw, 34px);
+  padding: clamp(18px, 3vw, 32px);
+  border-radius: 20px;
+  background: linear-gradient(115deg, var(--accent-green-light), var(--bg-secondary) 80%);
+  border: 1px solid var(--card-border);
 }
 
 .pantry-tag {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.72rem;
+  gap: 7px;
+  margin-bottom: 10px;
+  color: var(--text-body);
+  font-size: .76rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--accent-green);
-  margin-bottom: 8px;
 }
 
+.pantry-tag svg { color: var(--accent-green); }
+
 .pantry-title {
-  font-family: var(--font-heading);
-  font-size: clamp(1.35rem, 2vw, 1.75rem);
-  font-weight: 700;
-  color: var(--text-main);
-  line-height: 1.25;
-  margin: 0 0 8px 0;
+  font-size: clamp(1.75rem, 3.5vw, 2.75rem);
+  line-height: 1.1;
+  margin-bottom: 10px;
+  text-wrap: balance;
 }
 
 .pantry-description {
-  font-size: 0.92rem;
+  max-width: 64ch;
   color: var(--text-muted);
-  line-height: 1.55;
-  margin: 0;
+  font-size: .92rem;
 }
 
-/* Pantry Input & Staple Chips */
-.pantry-controls-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-xl);
-  padding: 24px;
+.pantry-workspace {
+  display: grid;
+  grid-template-columns: minmax(238px, .31fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(16px, 2.6vw, 32px);
 }
+
+.pantry-controls-wrap {
+  display: grid;
+  gap: 18px;
+  padding: clamp(14px, 2vw, 22px);
+  border-radius: 18px;
+  border: 1px solid var(--card-border);
+  background: var(--bg-secondary);
+}
+
+.pantry-controls-wrap h3,
+.pantry-results-header h3 { font-size: clamp(1.15rem, 2vw, 1.45rem); }
 
 .pantry-input-row {
-  display: flex;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
 }
 
 .pantry-text-input {
-  flex: 1;
-  background: var(--input-bg);
-  border: 1.5px solid var(--input-border);
-  border-radius: var(--radius-full);
-  padding: 12px 22px;
-  font-size: 0.95rem;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
   color: var(--text-main);
-  font-family: var(--font-body);
-  transition: border-color var(--transition);
+  background: var(--input-bg);
+  font-size: 1rem;
 }
 
-.pantry-text-input:focus {
-  outline: none;
-  border-color: var(--accent-green);
-}
-
-.btn-add-ingredient {
-  background: var(--accent-green);
-  color: #ffffff;
-  border: none;
-  padding: 12px 24px;
-  border-radius: var(--radius-full);
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--transition);
-}
-
-.btn-add-ingredient:hover {
-  background: var(--accent-green-dark);
-}
-
-/* Quick Staple Chips */
-.pantry-staples-label {
-  font-size: 0.74rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-light);
-  margin-bottom: -6px;
-}
-
-.pantry-staple-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.staple-chip {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
+.pantry-staples-label,
+.pantry-active-label {
   color: var(--text-body);
-  padding: 6px 14px;
-  border-radius: var(--radius-full);
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: all var(--transition);
-  user-select: none;
+  font-size: .8rem;
+  font-weight: 700;
 }
 
-.staple-chip:hover {
-  border-color: var(--accent-green);
-  color: var(--accent-green);
-}
-
-.staple-chip.selected {
-  background: var(--accent-green);
-  border-color: var(--accent-green);
-  color: #ffffff;
-}
-
-/* Active Selected Ingredients Bar */
+.pantry-staple-chips,
 .pantry-active-tags {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 8px;
-}
-
-.pantry-active-label {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.active-ingr-pill {
-  background: var(--accent-green-light);
-  border: 1px solid var(--accent-green-mid);
-  color: var(--accent-green-dark);
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: var(--radius-full);
-  display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.btn-remove-ingr {
-  background: none;
-  border: none;
-  color: var(--accent-green-dark);
-  font-weight: 700;
-  font-size: 0.95rem;
-  cursor: pointer;
-  padding: 0;
-  line-height: 1;
-}
+.pantry-staple-chips { margin-top: 8px; }
 
-.btn-clear-pantry {
-  background: none;
-  border: none;
-  color: var(--text-light);
-  font-size: 0.78rem;
-  text-decoration: underline;
-  cursor: pointer;
-  margin-left: 8px;
-}
-
-.btn-clear-pantry:hover {
-  color: var(--accent-red);
-}
-
-/* Matched Recipes Results Grid */
-.pantry-results-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.pantry-results-count {
-  font-size: 0.92rem;
-  font-weight: 700;
-  color: var(--text-main);
-}
-
-.pantry-results-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 20px;
-}
-
-.pantry-meal-card {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
-  box-shadow: var(--card-shadow);
-  transition: transform var(--transition), box-shadow var(--transition);
-}
-
-.pantry-meal-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--card-shadow-hover);
-  border-color: var(--accent-green-mid);
-}
-
-.pantry-meal-card-top {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.pantry-match-badge {
+.staple-chip,
+.active-ingr-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: var(--accent-green-light);
-  color: var(--accent-green-dark);
-  font-size: 0.72rem;
-  font-weight: 700;
-  padding: 3px 10px;
-  border-radius: var(--radius-full);
-  width: fit-content;
-}
-
-.pantry-meal-name {
-  font-family: var(--font-heading);
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--text-main);
+  border: 1px solid var(--card-border);
+  border-radius: 100px;
+  background: var(--card-bg);
+  color: var(--text-body);
+  padding: 4px 10px;
+  font-size: .8rem;
   line-height: 1.35;
-  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.pantry-meal-macros {
-  display: flex;
-  gap: 12px;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
+.staple-chip { min-height: 32px; cursor: pointer; }
+.staple-chip:hover, .staple-chip.selected { border-color: var(--accent-green); }
+.staple-chip.selected, .active-ingr-pill { background: var(--accent-green-light); color: var(--text-main); }
+.staple-chip.selected span { color: var(--accent-green); }
 
-.pantry-meal-macros span strong {
-  color: var(--text-main);
-}
-
-.pantry-matched-ingrs-list {
-  font-size: 0.76rem;
-  color: var(--text-muted);
-  line-height: 1.45;
-}
-
-.pantry-matched-ingrs-list strong {
-  color: var(--accent-green);
-}
-
-.pantry-meal-actions {
-  display: flex;
-  gap: 10px;
+.pantry-active-tags {
   padding-top: 12px;
   border-top: 1px solid var(--card-border);
 }
 
-.btn-pantry-cook {
-  flex: 1;
-  background: var(--accent-green);
-  color: #ffffff;
-  border: none;
-  padding: 9px 14px;
-  border-radius: var(--radius-full);
-  font-size: 0.84rem;
-  font-weight: 700;
+.pantry-active-label { width: 100%; margin-bottom: 2px; }
+
+.btn-remove-ingr, .btn-clear-pantry {
+  background: none;
+  border: 0;
+  color: var(--text-body);
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: background var(--transition);
+}
+.btn-remove-ingr { min-width: 22px; min-height: 24px; font-size: 1rem; }
+.btn-clear-pantry { min-height: 32px; padding-inline: 4px; font-size: .8rem; text-decoration: underline; }
+
+.pantry-results-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 14px;
 }
 
-.btn-pantry-cook:hover {
-  background: var(--accent-green-dark);
+.pantry-results-count { color: var(--text-muted); font-size: .86rem; }
+
+.pantry-results-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
 }
 
-.btn-pantry-view {
-  background: transparent;
-  color: var(--text-main);
+.pantry-meal-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(14px, 2vw, 22px);
   border: 1px solid var(--card-border);
-  padding: 9px 16px;
-  border-radius: var(--radius-full);
-  font-size: 0.84rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all var(--transition);
+  border-radius: 18px;
+  background: var(--bg-secondary);
+  transition: border-color var(--transition);
 }
 
-.btn-pantry-view:hover {
-  background: var(--bg-secondary);
-  border-color: var(--text-main);
+.pantry-meal-card:focus-within, .pantry-meal-card:hover { border-color: var(--accent-green-mid); }
+
+.pantry-meal-card-top {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
 }
+
+.pantry-meal-slot {
+  color: var(--text-muted);
+  font-size: .73rem;
+  font-weight: 700;
+}
+
+.pantry-meal-name {
+  font-family: var(--font-heading);
+  font-size: clamp(1.1rem, 1.7vw, 1.38rem);
+  line-height: 1.18;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.pantry-meal-macros {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  color: var(--text-muted);
+  font-size: .8rem;
+}
+
+.pantry-meal-macros span + span {
+  padding-inline-start: 10px;
+  margin-inline-start: 10px;
+  border-inline-start: 1px solid var(--input-border);
+}
+.pantry-meal-macros strong { color: var(--text-main); }
+
+.pantry-readiness {
+  flex: 1;
+  padding: 12px;
+  margin-top: 5px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--card-bg);
+}
+
+.pantry-match-badge {
+  color: var(--text-main);
+  font-size: .81rem;
+  font-weight: 700;
+}
+
+.pantry-match-meter {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 7px;
+  margin: 7px 0 9px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 100px;
+  background: var(--input-border);
+}
+.pantry-match-meter::-webkit-progress-bar { background: var(--input-border); }
+.pantry-match-meter::-webkit-progress-value { background: var(--accent-green); border-radius: 100px; }
+.pantry-match-meter::-moz-progress-bar { background: var(--accent-green); border-radius: 100px; }
+
+.pantry-missing, .pantry-ready-message {
+  color: var(--text-body);
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+.pantry-missing > span { font-weight: 700; }
+.pantry-missing ul { padding-inline-start: 16px; margin-block-start: 4px; }
+.pantry-missing li { padding-block: 1px; }
+.pantry-missing li::marker { color: var(--text-muted); }
+.pantry-meal-ready .pantry-readiness { border-color: var(--accent-green-mid); }
+
+.pantry-meal-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(62px, auto);
+  gap: 7px;
+}
+
+.btn-add-ingredient, .btn-pantry-primary, .btn-pantry-secondary {
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: .82rem;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.btn-add-ingredient, .btn-pantry-primary {
+  background: var(--text-main);
+  color: var(--card-bg);
+}
+.btn-add-ingredient:disabled { opacity: .55; cursor: default; }
+.btn-add-ingredient:not(:disabled):hover, .btn-pantry-primary:hover { opacity: .87; }
+.btn-pantry-secondary { border-color: var(--input-border); background: var(--card-bg); color: var(--text-main); }
+.btn-pantry-secondary:hover { border-color: var(--accent-green); }
 
 .pantry-empty-prompt {
-  text-align: center;
-  padding: 32px 20px;
+  border: 1px dashed var(--input-border);
+  border-radius: 14px;
+  padding: 20px;
   color: var(--text-muted);
-  font-size: 0.92rem;
+  font-size: .88rem;
 }
 
-@media (max-width: 680px) {
-  .pantry-matcher-card {
-    padding: 24px 18px;
-  }
+@media (max-width: 920px) {
+  .pantry-workspace { grid-template-columns: minmax(0, 1fr); }
+}
 
-  .pantry-input-row {
-    flex-direction: column;
-  }
-
-  .pantry-results-grid {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 620px) {
+  .pantry-matcher-section { padding-inline: 4px; }
+  .pantry-results-grid { grid-template-columns: minmax(0, 1fr); }
+  .pantry-meal-actions button, .btn-add-ingredient { min-height: 44px; }
+  .staple-chip { min-height: 36px; }
 }

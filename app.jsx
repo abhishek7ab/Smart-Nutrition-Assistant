@@ -2323,137 +2323,157 @@ function PantryMatcher({ diet, allergies, onOpenRecipe, onStartCooking }) {
   }, [selectedPantry, diet, allergies]);
 
   return (
-    <section id="pantry-matcher" className="pantry-matcher-section" aria-label="Smart Pantry Matcher">
+    <section id="pantry-matcher" className="pantry-matcher-section" aria-labelledby="pantry-title">
       <div className="pantry-matcher-card">
         <header className="pantry-header">
           <div className="pantry-tag">
             <Icon.leaf style={{ width: 14, height: 14 }} />
-            {t("Zero-Waste Kitchen & Pantry Matcher")}
+            {t("Pantry matcher")}
           </div>
-          <h2 className="pantry-title">{t("What's in your fridge right now?")}</h2>
+          <h2 id="pantry-title" className="pantry-title">{t("What's in your fridge right now?")}</h2>
           <p className="pantry-description">
             {t("Add what you have to see matching recipes and what you still need.")}
             {" "}{t("Diet: {diet}. Your listed exclusions are applied.", { diet: t(diet || "balanced") })}
           </p>
         </header>
 
-        <div className="pantry-controls-wrap">
-          <form className="pantry-input-row" onSubmit={handleAddCustom}>
-            <input
-              type="text"
-              className="pantry-text-input"
-              placeholder={t("e.g. sweet potato, bell pepper, mushrooms...")}
-              value={customInput}
-              onChange={(e) => setCustomInput(e.target.value)}
-            />
-            <button className="btn-add-ingredient" type="submit">
-              {t("+ Add Ingredient")}
-            </button>
-          </form>
-
-          <div>
-            <div className="pantry-staples-label">{t("Popular staple pantry items:")}</div>
-            <div className="pantry-staple-chips" style={{ marginTop: 10 }}>
-              {STAPLE_CHIPS.map((chip) => {
-                const isSelected = selectedPantry.includes(chip);
-                return (
-                  <button
-                    key={chip}
-                    type="button"
-                    className={`staple-chip ${isSelected ? "selected" : ""}`}
-                    onClick={() => handleToggleStaple(chip)}
-                  >
-                    {isSelected ? "✓" : "+"} {t(chip)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {selectedPantry.length > 0 && (
-            <div className="pantry-active-tags">
-              <span className="pantry-active-label">{t("In your kitchen ({n}):", { n: selectedPantry.length })}</span>
-              {selectedPantry.map((item) => (
-                <span key={item} className="active-ingr-pill">
-                  {item}
-                  <button
-                    type="button"
-                    className="btn-remove-ingr"
-                    onClick={() => handleRemove(item)}
-                    title={`Remove ${item}`}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-              <button
-                type="button"
-                className="btn-clear-pantry"
-                onClick={() => setSelectedPantry([])}
-              >
-                {t("Clear all")}
+        <div className="pantry-workspace">
+          <aside className="pantry-controls-wrap" aria-labelledby="pantry-ingredients-title">
+            <h3 id="pantry-ingredients-title">{t("Your ingredients")}</h3>
+            <form className="pantry-input-row" onSubmit={handleAddCustom}>
+              <input
+                type="text"
+                className="pantry-text-input"
+                aria-label={t("Ingredient name")}
+                placeholder={t("e.g. sweet potato")}
+                value={customInput}
+                onChange={(e) => setCustomInput(e.target.value)}
+              />
+              <button className="btn-add-ingredient" type="submit" disabled={!customInput.trim()} aria-label={t("Add ingredient")}>
+                {t("Add")}
               </button>
-            </div>
-          )}
-        </div>
+            </form>
 
-        {/* Results */}
-        <div>
-          <div className="pantry-results-header" style={{ marginBottom: 18 }}>
-            <span className="pantry-results-count">
-              {matchedMeals.length > 0
-                ? t("Showing top {n} whole-food recipes matching your pantry:", { n: matchedMeals.length })
-                : selectedPantry.length === 0
-                ? t("Select ingredients above to find matching meals.")
-                : t("No matching recipes found with these exact ingredients.")}
-            </span>
+            <div>
+              <div className="pantry-staples-label">{t("Popular staple pantry items:")}</div>
+              <div className="pantry-staple-chips">
+                {STAPLE_CHIPS.map((chip) => {
+                  const isSelected = selectedPantry.includes(chip);
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      className={`staple-chip ${isSelected ? "selected" : ""}`}
+                      aria-pressed={isSelected}
+                      onClick={() => handleToggleStaple(chip)}
+                    >
+                      <span aria-hidden="true">{isSelected ? "✓" : "+"}</span> {t(chip)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {selectedPantry.length > 0 && (
+              <div className="pantry-active-tags">
+                <span className="pantry-active-label">{t("In your kitchen ({n}):", { n: selectedPantry.length })}</span>
+                {selectedPantry.map((item) => (
+                  <span key={item} className="active-ingr-pill">
+                    {t(item)}
+                    <button
+                      type="button"
+                      className="btn-remove-ingr"
+                      onClick={() => handleRemove(item)}
+                      aria-label={t("Remove {ingredient}", { ingredient: t(item) })}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  className="btn-clear-pantry"
+                  onClick={() => setSelectedPantry([])}
+                >
+                  {t("Clear all")}
+                </button>
+              </div>
+            )}
+          </aside>
+
+          {/* Results */}
+          <div className="pantry-results">
+            <div className="pantry-results-header">
+              <h3>{t("Recipe matches")}</h3>
+              <span className="pantry-results-count" role="status">
+                {matchedMeals.length > 0
+                  ? t("{n} recipes", { n: matchedMeals.length })
+                  : selectedPantry.length === 0
+                  ? t("Select ingredients above to find matching meals.")
+                  : t("No matching recipes found with these exact ingredients.")}
+              </span>
+            </div>
+
+            {matchedMeals.length > 0 ? (
+              <div className="pantry-results-grid">
+                {matchedMeals.map(({ meal, found, missing }) => {
+                  const slot = meal.name.match(/^(Breakfast|Lunch|Dinner|Snack):\s*/i);
+                  const title = t(meal.name);
+                  const total = found.length + missing.length;
+                  return (
+                    <article key={meal.name} className={`pantry-meal-card ${missing.length ? "" : "pantry-meal-ready"}`}>
+                      <div className="pantry-meal-card-top">
+                        {slot && <span className="pantry-meal-slot">{t(slot[1])}</span>}
+                        <h4 className="pantry-meal-name">{slot ? title.replace(/^[^:]+:\s*/, "") : title}</h4>
+                        <div className="pantry-meal-macros">
+                          <span><strong>{meal.approx_calories}</strong> {t("kcal")}</span>
+                          <span><strong>{meal.macros?.protein_g || 0}g</strong> {t("Protein")}</span>
+                          {meal.cook_time && <span>{meal.cook_time}</span>}
+                        </div>
+                        <div className="pantry-readiness">
+                          <div className="pantry-match-badge">
+                            {t("You have {have} of {total} ingredients", { have: found.length, total })}
+                          </div>
+                          <progress className="pantry-match-meter" aria-label={t("Ingredients matched")} value={found.length} max={total} />
+                          {missing.length ? (
+                            <div className="pantry-missing">
+                              <span>{t("Still needed:")}</span>
+                              <ul>{missing.map((item, index) => <li key={index}>{t(item)}</li>)}</ul>
+                            </div>
+                          ) : <p className="pantry-ready-message">{t("All listed ingredients matched.")}</p>}
+                        </div>
+                      </div>
+
+                      <div className="pantry-meal-actions">
+                        <button
+                          type="button"
+                          className={missing.length ? "btn-pantry-primary" : "btn-pantry-secondary"}
+                          aria-haspopup="dialog"
+                          onClick={() => onOpenRecipe(meal)}
+                        >
+                          {t("Recipe Details")}
+                        </button>
+                        <button
+                          type="button"
+                          className={missing.length ? "btn-pantry-secondary" : "btn-pantry-primary"}
+                          aria-haspopup="dialog"
+                          onClick={() => onStartCooking(meal)}
+                        >
+                          {t("Cook")}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : selectedPantry.length > 0 ? (
+              <div className="pantry-empty-prompt">
+                {t("Try clicking popular staples like")} <strong>{t("Spinach")}</strong>, <strong>{t("Paneer")}</strong>, {t("or")} <strong>{t("Oats")}</strong>.
+              </div>
+            ) : (
+              <div className="pantry-empty-prompt">{t("Add a few ingredients to get started.")}</div>
+            )}
           </div>
-
-          {matchedMeals.length > 0 ? (
-            <div className="pantry-results-grid">
-              {matchedMeals.map(({ meal, found, missing }) => (
-                <article key={meal.name} className="pantry-meal-card">
-                  <div className="pantry-meal-card-top">
-                    <span className="pantry-match-badge">
-                      {t("You have {have} of {total} ingredients", { have: found.length, total: found.length + missing.length })}
-                    </span>
-                    <h3 className="pantry-meal-name">{t(meal.name)}</h3>
-                    <div className="pantry-meal-macros">
-                      <span><strong>{meal.approx_calories}</strong> {t("kcal")}</span>
-                      <span>•</span>
-                      <span><strong>{meal.macros?.protein_g || 0}g</strong> {t("Protein")}</span>
-                      <span>•</span>
-                      <span>{meal.cook_time || "15 mins"}</span>
-                    </div>
-                    <div className="pantry-matched-ingrs-list">
-                      {missing.length ? <>{t("Still needed:")} <strong>{missing.join(", ")}</strong></> : t("All listed ingredients matched.")}
-                    </div>
-                  </div>
-
-                  <div className="pantry-meal-actions">
-                    <button
-                      type="button"
-                      className="btn-pantry-cook"
-                      onClick={() => onStartCooking(meal)}
-                    >
-                      {t("🍳 Cook Now")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-pantry-view"
-                      onClick={() => onOpenRecipe(meal)}
-                    >
-                      {t("Recipe Details")}
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : selectedPantry.length > 0 ? (
-            <div className="pantry-empty-prompt">
-              {t("Try clicking popular staples like")} <strong>{t("Spinach")}</strong>, <strong>{t("Paneer")}</strong>, {t("or")} <strong>{t("Oats")}</strong>.
-            </div>
-          ) : null}
         </div>
       </div>
     </section>
