@@ -33,7 +33,6 @@ from nutrition_engine import (
     generate_meal_swap
 )
 from ai_service import generate_ai_plan, generate_ai_chat
-from plan_store import save_plan, list_plans, get_plan, init_db
 
 app = FastAPI(
     title="Smart Nutrition Assistant API",
@@ -56,17 +55,12 @@ app.add_middleware(
 )
 
 
-@app.on_event("startup")
-def _startup():
-    init_db()
-
-
 @app.get("/")
 def root():
     return {
         "message": "Smart Nutrition Assistant backend is running",
         "version": "2.2.0",
-        "features": ["1-Day Plan", "7-Day Weekly Plan", "Meal Swaps", "Recipe Instructions", "Hydration Targets", "Saved Plans", "Allergy Fail-Closed"]
+        "features": ["1-Day Plan", "7-Day Weekly Plan", "Meal Swaps", "Recipe Instructions", "Hydration Targets", "Allergy Fail-Closed"]
     }
 
 
@@ -83,8 +77,6 @@ def generate_plan_endpoint(request: Request, profile: Profile):
         plan = generate_ai_plan(profile)
         if not plan:
             plan = generate_single_day_plan(profile)
-        plan_id = save_plan(profile, plan, "daily")
-        plan["id"] = plan_id
         return plan
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate plan: {str(e)}")
@@ -94,10 +86,7 @@ def generate_plan_endpoint(request: Request, profile: Profile):
 @limiter.limit("10/minute")
 def generate_weekly_plan_endpoint(request: Request, profile: Profile):
     try:
-        weekly_plan = generate_weekly_plan(profile)
-        plan_id = save_plan(profile, weekly_plan, "weekly")
-        weekly_plan["id"] = plan_id
-        return weekly_plan
+        return generate_weekly_plan(profile)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate weekly plan: {str(e)}")
 
@@ -124,23 +113,6 @@ def ai_chat_endpoint(request: Request, body: ChatRequest):
         return {"reply": reply}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate advice: {str(e)}")
-
-
-@app.get("/plans")
-@limiter.limit("60/minute")
-def list_saved_plans(request: Request, name: str, limit: int = 10):
-    if not name or not name.strip():
-        raise HTTPException(status_code=400, detail="name query parameter is required")
-    return {"plans": list_plans(name, limit)}
-
-
-@app.get("/plans/{plan_id}")
-@limiter.limit("60/minute")
-def read_saved_plan(request: Request, plan_id: int):
-    plan = get_plan(plan_id)
-    if not plan:
-        raise HTTPException(status_code=404, detail="Plan not found")
-    return plan
 
 
 if __name__ == "__main__":

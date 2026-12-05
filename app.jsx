@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from "react";
 import "./styles/index.css";
 import { t, setLang, dayShort } from "./i18n.js";
 import { resolveApiOrigin } from "./api-origin.mjs";
+import { adjustPortions, aggregateIngredients, displayMeasurement, ingredientText, invalidMeasurements, matchPantry, mealTotals, measurementLimits, toMetricMeasurement } from "./planner-review.mjs";
 import {
+  filterAllergies,
   generateClientSingleDayPlan,
   generateClientWeeklyPlan,
   generateClientMealSwap,
@@ -17,6 +19,10 @@ function requestPlanApi(path, options) {
     ...options,
     signal: AbortSignal.timeout(10000),
   });
+}
+
+function createBrowserPlanId() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, "0")).join("");
 }
 
 // ---------------------------------------------------------------------------
@@ -685,6 +691,9 @@ function KitchenCookingMode({ meal, onClose }) {
         <div className="kitchen-title-box">
           <span className="kitchen-badge">{t("🍳 Interactive Kitchen Mode")}</span>
           <h1 className="kitchen-recipe-title">{meal.name}</h1>
+          {meal.serving_multiplier && (
+            <p>{t("This recipe lists the base amounts. Multiply them by {n} for your planned portion.", { n: Number(meal.serving_multiplier.toFixed(2)) })}</p>
+          )}
         </div>
         <div className="kitchen-header-actions">
           <button className="btn-exit-kitchen" type="button" onClick={onClose}>
@@ -826,12 +835,37 @@ function KitchenCookingMode({ meal, onClose }) {
 // ---------------------------------------------------------------------------
 // Printable Fridge-Ready Weekly Plan & Grocery Sheet
 // ---------------------------------------------------------------------------
+function getGroceryCategories(plan) {
+  const categories = {
+    "Fresh produce": [],
+    "Protein & dairy": [],
+    "Grains & carbohydrates": [],
+    "Pantry & oils": [],
+  };
+  const meals = plan.is_weekly && plan.days
+    ? Object.values(plan.days).flatMap((day) => day.meals || [])
+    : plan.meals || [];
+  for (const item of aggregateIngredients(meals)) {
+    const name = item.name.toLowerCase();
+    let category = "Pantry & oils";
+    if (/\b(eggs?|chicken|salmon|fish|tofu|paneer|turkey|yogurt|milk|curd|cheese|soya)\b/.test(name)) {
+      category = "Protein & dairy";
+    } else if (/\b(spinach|palak|berries|apples?|bananas?|tomato(?:es)?|cucumbers?|broccoli|avocados?|peppers?|onions?|oranges?|guavas?|pomegranates?)\b/.test(name)) {
+      category = "Fresh produce";
+    } else if (/\b(oats?|rice|quinoa|bread|toast|wraps?|roti|paratha|chickpeas?|rajma|dal|lentils?|poha|khichdi|beans)\b/.test(name)) {
+      category = "Grains & carbohydrates";
+    }
+    categories[category].push(item);
+  }
+  return Object.fromEntries(Object.entries(categories).filter(([, items]) => items.length));
+}
+
 function PrintableFridgeSheet({ plan, profile, onClose }) {
   if (!plan) return null;
 
   const isWeekly = !!plan.is_weekly && !!plan.days;
   const daysList = isWeekly ? Object.keys(plan.days) : [];
-  const grocery = plan.categorized_grocery_list || {};
+  const grocery = getGroceryCategories(plan);
 
   const handlePrint = () => {
     window.print();
@@ -888,8 +922,8 @@ function PrintableFridgeSheet({ plan, profile, onClose }) {
               <span className="fridge-summary-lbl">{t("Healthy Fats")}</span>
             </div>
             <div className="fridge-summary-col">
-              <span className="fridge-summary-val">3.0 L</span>
-              <span className="fridge-summary-lbl">{t("Water (8 glasses)")}</span>
+              <span className="fridge-summary-val">{profile?.weight_kg ? `${(profile.weight_kg * 0.035).toFixed(1)} L` : "—"}</span>
+              <span className="fridge-summary-lbl">{t("Water")}</span>
             </div>
           </div>
 
@@ -968,17 +1002,17 @@ function PrintableFridgeSheet({ plan, profile, onClose }) {
                 <div key={catName} className="fridge-grocery-category">
                   <h4 className="fridge-grocery-cat-name">{catName} ({items.length})</h4>
                   <ul className="fridge-checklist">
-                    {items.slice(0, 14).map((item, i) => (
-                      <li key={i} className="fridge-check-row">
+                    {items.map((item) => (
+                      <li key={item.key} className="fridge-check-row">
                         <span className="fridge-box" />
-                        <span>{item}</span>
+                        <span>{item.text}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
               ))
             ) : (
-              <p style={{ fontSize: "0.82rem", color: "#666" }}>Standard whole-food staples: oats, rice, millets, leafy greens, tomatoes, curd, paneer, and lentils.</p>
+              <p>{t("No ingredients are available for these meals.")}</p>
             )}
           </div>
 
@@ -1045,6 +1079,9 @@ function RecipeModal({ meal, onClose, onStartCooking }) {
         </div>
 
         <div className="recipe-body">
+          {meal.serving_multiplier && (
+            <p>{t("This recipe lists the base amounts. Multiply them by {n} for your planned portion.", { n: Number(meal.serving_multiplier.toFixed(2)) })}</p>
+          )}
           <div className="recipe-section">
             <h3>{t("Ingredients")}</h3>
             <ul className="recipe-ingr-list">
@@ -1105,7 +1142,7 @@ function RecipeModal({ meal, onClose, onStartCooking }) {
 
 
 // Main Meal Plan Display Component
-function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFridgeSheet, selectedDay: externalDay, onSelectDay }) {
+function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, profile, onStartCooking, onOpenFridgeSheet, selectedDay: externalDay, onSelectDay }) {
   const [activeTab, setActiveTab] = useState("plan"); // "plan" | "grocery"
   const [internalDay, setInternalDay] = useState("Monday");
   const selectedDay = externalDay !== undefined ? externalDay : internalDay;
@@ -1130,101 +1167,7 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
   const currentDayData = isWeekly ? (plan.days[selectedDay] || Object.values(plan.days)[0]) : plan;
   const currentMeals = currentDayData.meals || [];
 
-  const renderIngredient = (ing) => {
-    if (typeof ing === "string") return ing;
-    if (typeof ing === "object" && ing !== null) {
-      if (ing.name || ing.item) {
-        return `${ing.amount || ing.quantity || ""} ${ing.name || ing.item}`.trim();
-      }
-      return Object.values(ing).join(" - ");
-    }
-    return String(ing);
-  };
-
-  // Build Aggregated Grocery List from All Meals
-  const buildGroceryCategories = () => {
-    const categories = {
-      "Fresh produce": [],
-      "Protein & dairy": [],
-      "Grains & carbohydrates": [],
-      "Pantry & oils": []
-    };
-
-    const mealsToProcess = isWeekly
-      ? Object.values(plan.days).flatMap((d) => d.meals || [])
-      : currentMeals;
-
-    const seen = new Set();
-
-    mealsToProcess.forEach((meal) => {
-      if (!meal.ingredients) return;
-      meal.ingredients.forEach((ing) => {
-        const text = renderIngredient(ing);
-        if (seen.has(text.toLowerCase())) return;
-        seen.add(text.toLowerCase());
-
-        const lower = text.toLowerCase();
-        if (
-          lower.includes("egg") ||
-          lower.includes("chicken") ||
-          lower.includes("salmon") ||
-          lower.includes("fish") ||
-          lower.includes("tofu") ||
-          lower.includes("paneer") ||
-          lower.includes("turkey") ||
-          lower.includes("yogurt") ||
-          lower.includes("milk") ||
-          lower.includes("curd") ||
-          lower.includes("cheese") ||
-          lower.includes("protein") ||
-          lower.includes("soya")
-        ) {
-          categories["Protein & dairy"].push(text);
-        } else if (
-          lower.includes("spinach") ||
-          lower.includes("palak") ||
-          lower.includes("berry") ||
-          lower.includes("apple") ||
-          lower.includes("banana") ||
-          lower.includes("tomato") ||
-          lower.includes("cucumber") ||
-          lower.includes("broccoli") ||
-          lower.includes("avocado") ||
-          lower.includes("pepper") ||
-          lower.includes("onion") ||
-          lower.includes("beans") ||
-          lower.includes("orange") ||
-          lower.includes("guava") ||
-          lower.includes("pomegranate")
-        ) {
-          categories["Fresh produce"].push(text);
-        } else if (
-          lower.includes("oat") ||
-          lower.includes("rice") ||
-          lower.includes("quinoa") ||
-          lower.includes("bread") ||
-          lower.includes("toast") ||
-          lower.includes("wrap") ||
-          lower.includes("roti") ||
-          lower.includes("paratha") ||
-          lower.includes("chickpea") ||
-          lower.includes("rajma") ||
-          lower.includes("dal") ||
-          lower.includes("lentil") ||
-          lower.includes("poha") ||
-          lower.includes("khichdi")
-        ) {
-          categories["Grains & carbohydrates"].push(text);
-        } else {
-          categories["Pantry & oils"].push(text);
-        }
-      });
-    });
-
-    return categories;
-  };
-
-  const groceryCategories = buildGroceryCategories();
+  const groceryCategories = getGroceryCategories(plan);
 
   const toggleCheck = (itemKey) => {
     setCheckedItems((prev) => ({ ...prev, [itemKey]: !prev[itemKey] }));
@@ -1232,29 +1175,38 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
 
   const handleSwapClick = async (idx, mealName) => {
     setSwappingIdx(idx);
-    await onSwapMeal(idx, mealName, selectedDay);
-    setSwappingIdx(null);
+    try {
+      await onSwapMeal(idx, mealName, selectedDay);
+    } finally {
+      setSwappingIdx(null);
+    }
   };
 
-  const copyGroceryList = () => {
-    let output = `Smart Nutrition Assistant — Grocery list\nPlan for: ${plan.user_id} (${plan.date})\n\n`;
+  const copyGroceryList = async () => {
+    let output = `${t("Grocery list")}\n\n`;
     Object.entries(groceryCategories).forEach(([category, items]) => {
       if (items.length > 0) {
-        output += `${category.toUpperCase()}:\n`;
+        output += `${t(category)}:\n`;
         items.forEach((item) => {
-          output += `  [ ] ${item}\n`;
+          output += `  [${checkedItems[item.key] ? "x" : " "}] ${item.text}\n`;
         });
         output += `\n`;
       }
     });
 
-    navigator.clipboard.writeText(output);
-    setCopyFeedback(t("Grocery list copied to your clipboard."));
+    try {
+      await navigator.clipboard.writeText(output);
+      setCopyFeedback(t("Grocery list copied to your clipboard."));
+    } catch {
+      setCopyFeedback(t("Could not copy the list. Select the items to copy them manually."));
+    }
     setTimeout(() => setCopyFeedback(""), 4000);
   };
 
-  const totalMacros = currentDayData.total_macros || plan.total_macros || { protein_g: 130, carbs_g: 220, fats_g: 60 };
-  const targetCal = currentDayData.target_calories || plan.target_calories || 2000;
+  const { actual_calories: actualCalories, total_macros: totalMacros } = mealTotals(currentMeals);
+  const targetCal = currentDayData.target_calories ?? plan.target_calories ?? 0;
+  const difference = targetCal - actualCalories;
+  const canAdjust = targetCal > 0 && difference !== 0 && Boolean(adjustPortions(currentMeals, targetCal));
 
   return (
     <div id="results-dashboard" className="result-card scroll-mt-24 !p-4 sm:!p-6 lg:!p-8">
@@ -1298,7 +1250,7 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
                   onClick={() => setSelectedDay(day)}
                 >
                   <span className="day-name">{dayShort(day)}</span>
-                  <span className="day-cal">{plan.days[day]?.actual_calories || plan.days[day]?.target_calories} {t("kcal")}</span>
+                  <span className="day-cal">{mealTotals(plan.days[day].meals || []).actual_calories} {t("kcal")}</span>
                 </button>
               ))}
             </div>
@@ -1306,19 +1258,19 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
         )}
 
         {/* View Switcher Tabs */}
-        <div className="view-tabs" role="tablist" aria-label="Meal plan views">
+        <div className="view-tabs" role="group" aria-label="Meal plan views">
           <button
+            type="button"
             className={`tab-btn ${activeTab === "plan" ? "active" : ""}`}
-            role="tab"
-            aria-selected={activeTab === "plan"}
+            aria-pressed={activeTab === "plan"}
             onClick={() => setActiveTab("plan")}
           >
-            {isWeekly ? `${selectedDay} · ${t("Meals")}` : t("Meals")}
+            {isWeekly ? `${t(selectedDay)} · ${t("Meals")}` : t("Meals")}
           </button>
           <button
+            type="button"
             className={`tab-btn ${activeTab === "grocery" ? "active" : ""}`}
-            role="tab"
-            aria-selected={activeTab === "grocery"}
+            aria-pressed={activeTab === "grocery"}
             onClick={() => setActiveTab("grocery")}
           >
             {t("Grocery list")}
@@ -1328,57 +1280,32 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
 
       {activeTab === "plan" ? (
         <>
-          {/* 7-Day Weekly Calorie Trend Bar Chart for Weekly Plans */}
-          {isWeekly && (
-            <WeeklyTrendVisualizer
-              days={plan.days}
-              selectedDay={selectedDay}
-              onSelectDay={setSelectedDay}
-            />
-          )}
-
-          {/* Visual Donut Macro Chart & Metric Highlights */}
-          <div className="macro-dashboard-grid">
-            <div className="macro-chart-box-container">
-              <span className="dashboard-subheading">{t("Calorie & macro distribution")}</span>
-              <MacroDonutChart
-                protein_g={totalMacros.protein_g}
-                carbs_g={totalMacros.carbs_g}
-                fats_g={totalMacros.fats_g}
-                target_calories={targetCal}
-                meals={currentMeals}
-              />
-            </div>
-
-            <div className="energy-stats-box">
-              <span className="dashboard-subheading">{t("Energy & metabolic targets")}</span>
-              <div className="stat-tiles">
-                <div className="stat-tile">
-                  <span className="stat-tile-label">{t("Basal Metabolic Rate (BMR)")}</span>
-                  <span className="stat-tile-val">{plan.bmr || 1550} kcal</span>
-                  <span className="stat-tile-desc">{t("Calories burned at complete rest")}</span>
-                </div>
-                <div className="stat-tile">
-                  <span className="stat-tile-label">{t("Maintenance Energy (TDEE)")}</span>
-                  <span className="stat-tile-val">{plan.tdee || 2150} kcal</span>
-                  <span className="stat-tile-desc">{t("Total daily energy expenditure")}</span>
-                </div>
-                <div className="stat-tile highlight">
-                  <span className="stat-tile-label">{t("Target Intake")}</span>
-                  <span className="stat-tile-val">{targetCal} kcal</span>
-                  <span className="stat-tile-desc">{t("Optimized for your fitness goal")}</span>
-                </div>
-                <div className="stat-tile">
-                  <span className="stat-tile-label">{t("Plate Calories (from recipes)")}</span>
-                  <span className="stat-tile-val">{currentDayData.actual_calories || currentMeals.reduce((s, m) => s + (m.approx_calories || 0), 0)} kcal</span>
-                  <span className="stat-tile-desc">{t("Sum of catalog nutrition, not a TDEE split")}</span>
-                </div>
+          <div className="mb-4 grid grid-cols-3 gap-2 rounded-xl bg-[var(--bg-secondary)] p-3 text-center sm:gap-4 sm:p-4">
+            {[
+              [t("Target"), targetCal],
+              [t("Planned"), actualCalories],
+              [difference < 0 ? t("Over target") : t("Remaining"), Math.abs(difference)],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <div className="text-xs text-[var(--text-muted)]">{label}</div>
+                <strong className="text-sm sm:text-lg">{value} {t("kcal")}</strong>
               </div>
-            </div>
+            ))}
           </div>
-
-          {/* Meal Timing & Fasting Window Visual Strip */}
-          <MealTimelineVisualizer meals={currentMeals} />
+          {difference !== 0 && !currentMeals.some((meal) => meal.unavailable) && (
+            <div className="my-4 flex flex-wrap items-center gap-3 text-sm">
+              {canAdjust ? (
+                <>
+                  <button type="button" className="copy-grocery-btn" onClick={() => onAdjustPortions(selectedDay)}>
+                    {t("Adjust portions to target")}
+                  </button>
+                  <span>{t("Scales the listed meals and grocery quantities for this day.")}</span>
+                </>
+              ) : (
+                <p>{t("The listed portions are too far from your target to adjust together. Try swapping a meal.")}</p>
+              )}
+            </div>
+          )}
 
           {/* Meals List */}
           <div className="meals-list !gap-4">
@@ -1421,6 +1348,9 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
                         <span className="meal-slot-tag">{slot}</span>
                         <h3 className="meal-title">{t(cleanTitle)}</h3>
                         <div className="meal-meta-tags">
+                          {meal.serving_multiplier && (
+                            <span className="meal-tag">{t("{n}× base portion", { n: Number(meal.serving_multiplier.toFixed(2)) })}</span>
+                          )}
                           <span className="meal-tag">{meal.prep_time || "10 mins"} {t("prep")}</span>
                           <span className="meal-tag">{meal.cook_time || "15 mins"} {t("cook")}</span>
                           <span className="meal-tag difficulty">{t(meal.difficulty || "Easy")}</span>
@@ -1468,7 +1398,8 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
                         className="swap-meal-btn"
                         type="button"
                         onClick={() => handleSwapClick(idx, meal.name)}
-                        disabled={swappingIdx === idx || meal.unavailable}
+                        disabled={!onSwapMeal || swappingIdx !== null || meal.unavailable}
+                        title={!onSwapMeal ? t("Generate a fresh plan to swap meals.") : undefined}
                       >
                         {swappingIdx === idx ? t("Swapping…") : t("Swap")}
                       </button>
@@ -1492,7 +1423,7 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
                         <div className="ingr-chips-wrap">
                           {meal.ingredients.map((ing, i) => (
                             <span className="ingr-chip" key={i}>
-                              {renderIngredient(ing)}
+                              {ingredientText(ing)}
                             </span>
                           ))}
                         </div>
@@ -1522,6 +1453,62 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
               );
             })}
           </div>
+          <details className="mt-6 rounded-xl border border-[var(--card-border)] p-4">
+            <summary className="cursor-pointer font-semibold">{t("Nutrition details")}</summary>
+            <div className="mt-4">
+              {/* 7-Day Weekly Calorie Trend Bar Chart for Weekly Plans */}
+              {isWeekly && (
+                <WeeklyTrendVisualizer
+                  days={plan.days}
+                  selectedDay={selectedDay}
+                  onSelectDay={setSelectedDay}
+                />
+              )}
+
+              {/* Visual Donut Macro Chart & Metric Highlights */}
+              <div className="macro-dashboard-grid">
+                <div className="macro-chart-box-container">
+                  <span className="dashboard-subheading">{t("Calorie & macro distribution")}</span>
+                  <MacroDonutChart
+                    protein_g={totalMacros.protein_g}
+                    carbs_g={totalMacros.carbs_g}
+                    fats_g={totalMacros.fats_g}
+                    target_calories={targetCal}
+                    meals={currentMeals}
+                  />
+                </div>
+
+                <div className="energy-stats-box">
+                  <span className="dashboard-subheading">{t("Energy & metabolic targets")}</span>
+                  <div className="stat-tiles">
+                    <div className="stat-tile">
+                      <span className="stat-tile-label">{t("Basal Metabolic Rate (BMR)")}</span>
+                      <span className="stat-tile-val">{plan.bmr ?? "—"} kcal</span>
+                      <span className="stat-tile-desc">{t("Calories burned at complete rest")}</span>
+                    </div>
+                    <div className="stat-tile">
+                      <span className="stat-tile-label">{t("Maintenance Energy (TDEE)")}</span>
+                      <span className="stat-tile-val">{plan.tdee ?? "—"} kcal</span>
+                      <span className="stat-tile-desc">{t("Total daily energy expenditure")}</span>
+                    </div>
+                    <div className="stat-tile highlight">
+                      <span className="stat-tile-label">{t("Target Intake")}</span>
+                      <span className="stat-tile-val">{targetCal} kcal</span>
+                      <span className="stat-tile-desc">{t("Optimized for your fitness goal")}</span>
+                    </div>
+                    <div className="stat-tile">
+                      <span className="stat-tile-label">{t("Plate Calories (from recipes)")}</span>
+                      <span className="stat-tile-val">{actualCalories} kcal</span>
+                    <span className="stat-tile-desc">{t("Estimated calories from the listed portions")}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Meal Timing & Fasting Window Visual Strip */}
+              <MealTimelineVisualizer meals={currentMeals} />
+            </div>
+          </details>
         </>
       ) : (
         <div className="grocery-section">
@@ -1535,7 +1522,8 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
             </button>
           </div>
 
-          {copyFeedback && <div className="grocery-feedback">{copyFeedback}</div>}
+          {copyFeedback && <div className="grocery-feedback" role="status">{copyFeedback}</div>}
+          {Object.keys(groceryCategories).length === 0 && <p>{t("No ingredients are available for these meals.")}</p>}
 
           <div className="grocery-grid">
             {Object.entries(groceryCategories).map(([category, items]) =>
@@ -1543,23 +1531,14 @@ function MealPlanDisplay({ plan, onSwapMeal, profile, onStartCooking, onOpenFrid
                 <div key={category} className="grocery-card">
                   <h4>{t(category)}</h4>
                   <ul className="checklist">
-                    {items.map((item, i) => {
-                      const key = `${category}-${i}-${item}`;
-                      const isChecked = !!checkedItems[key];
+                    {items.map((item) => {
+                      const isChecked = !!checkedItems[item.key];
                       return (
-                        <li
-                          key={key}
-                          className={isChecked ? "checked" : ""}
-                          role="checkbox"
-                          aria-checked={isChecked}
-                          tabIndex={0}
-                          onClick={() => toggleCheck(key)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") toggleCheck(key);
-                          }}
-                        >
-                          <input type="checkbox" checked={isChecked} onChange={() => toggleCheck(key)} />
-                          <span>{item}</span>
+                        <li key={item.key} className={isChecked ? "checked" : ""}>
+                          <label className="flex gap-2">
+                            <input type="checkbox" checked={isChecked} onChange={() => toggleCheck(item.key)} />
+                            <span>{item.text}</span>
+                          </label>
                         </li>
                       );
                     })}
@@ -1603,14 +1582,8 @@ function HeroSection({ onStartAssessment, onExploreDemo }) {
           </h1>
 
           <p className="hero-subdescription">
-            {t("Personalized daily and 7-day meal protocols designed for metabolic vitality, steady energy, and gut health — built around fresh, vibrant whole ingredients you actually love.")}
+            {t("Build a daily or weekly meal plan with recipes, estimated nutrition, and a grocery list.")}
           </p>
-
-          <ul className="hero-feature-list">
-            <li>{t("Precision calorie, macro, and prebiotic fiber targets calculated from your biometrics")}</li>
-            <li>{t("Varied 7-day whole-food meal schedules with step-by-step recipes and cooking times")}</li>
-            <li>{t("Categorized fresh-produce grocery lists that make healthy shopping effortless")}</li>
-          </ul>
 
           <div className="hero-actions-group">
             <button
@@ -1619,7 +1592,7 @@ function HeroSection({ onStartAssessment, onExploreDemo }) {
               onClick={onStartAssessment}
               id="hero-cta-assessment"
             >
-              {t("Build my nutrition plan")}
+              {t("Create my plan")}
             </button>
 
             <button
@@ -1633,11 +1606,6 @@ function HeroSection({ onStartAssessment, onExploreDemo }) {
           </div>
           <p className="hero-no-commitment">{t("100% free & open. No credit card or account needed.")}</p>
 
-          <div className="hero-trust-row">
-            <span className="hero-trust-item">{t("Mifflin-St Jeor metabolic formulas")}</span>
-            <span className="hero-trust-item">{t("Zero ultra-processed filler")}</span>
-            <span className="hero-trust-item">{t("Complete whole-food recipes")}</span>
-          </div>
         </div>
 
         {/* Right Side — Real Food Photo */}
@@ -1740,11 +1708,10 @@ const ARCHETYPES_LIST = [
 // Zone 3: DietDoctor-style Guide Cards (like "Keto for beginners", "Low-carb diet", "High-protein diet")
 function DietaryArchetypeStrip({ selectedArchetype, onSelectArchetype }) {
   return (
-    <section className="archetypes-section" aria-label="Dietary Frameworks">
+    <section className="archetypes-section" aria-label={t("Choose your dietary approach")}>
       <div className="archetypes-inner">
         <div className="archetypes-header">
-          <span className="archetypes-tag">Explore Nutrition Frameworks</span>
-          <h2 className="archetypes-title">Choose your dietary approach</h2>
+          <h2 className="archetypes-title">{t("Choose your dietary approach")}</h2>
         </div>
 
         <div className="archetypes-circle-grid">
@@ -2330,10 +2297,9 @@ const STAPLE_CHIPS = [
   "Chickpeas", "Chicken", "Tomatoes", "Tofu", "Lentils", "Cucumber"
 ];
 
-function PantryMatcher({ onOpenRecipe, onStartCooking }) {
+function PantryMatcher({ diet, allergies, onOpenRecipe, onStartCooking }) {
   const [selectedPantry, setSelectedPantry] = useState(["Spinach", "Paneer", "Tomatoes"]);
   const [customInput, setCustomInput] = useState("");
-  const allMeals = React.useMemo(() => getAllCatalogMeals(), []);
 
   const handleToggleStaple = (chip) => {
     setSelectedPantry((prev) =>
@@ -2358,28 +2324,13 @@ function PantryMatcher({ onOpenRecipe, onStartCooking }) {
   // Rank meals by how many selected pantry items they contain
   const matchedMeals = React.useMemo(() => {
     if (selectedPantry.length === 0) return [];
-    const searchTerms = selectedPantry.map((s) => s.toLowerCase());
-
-    const matches = [];
-    allMeals.forEach((meal) => {
-      const ingList = (meal.ingredients || []).map((ing) =>
-        (typeof ing === "object" ? (ing.name || ing.item || JSON.stringify(ing)) : String(ing)).toLowerCase()
-      );
-      const combined = `${meal.name} ${ingList.join(" ")}`.toLowerCase();
-
-      const matchedTerms = searchTerms.filter((term) => combined.includes(term));
-      if (matchedTerms.length > 0) {
-        matches.push({
-          meal,
-          matchedCount: matchedTerms.length,
-          matchedTerms,
-        });
-      }
-    });
-
-    matches.sort((a, b) => b.matchedCount - a.matchedCount);
-    return matches.slice(0, 6);
-  }, [selectedPantry, allMeals]);
+    const exclusions = Array.isArray(allergies) ? allergies : (allergies || "").split(",").map((term) => term.trim()).filter(Boolean);
+    return filterAllergies(getAllCatalogMeals(diet), exclusions)
+      .map((meal) => ({ meal, ...matchPantry(meal.ingredients || [], selectedPantry) }))
+      .filter(({ found }) => found.length > 0)
+      .sort((a, b) => a.missing.length - b.missing.length || b.found.length - a.found.length)
+      .slice(0, 6);
+  }, [selectedPantry, diet, allergies]);
 
   return (
     <section id="pantry-matcher" className="pantry-matcher-section" aria-label="Smart Pantry Matcher">
@@ -2391,7 +2342,8 @@ function PantryMatcher({ onOpenRecipe, onStartCooking }) {
           </div>
           <h2 className="pantry-title">{t("What's in your fridge right now?")}</h2>
           <p className="pantry-description">
-            {t("Select or type ingredients you already have at home. We'll cross-reference our whole-food catalog and surface delicious recipes you can cook immediately without an extra trip to the store.")}
+            {t("Add what you have to see matching recipes and what you still need.")}
+            {" "}{t("Diet: {diet}. Your listed exclusions are applied.", { diet: t(diet || "balanced") })}
           </p>
         </header>
 
@@ -2469,11 +2421,11 @@ function PantryMatcher({ onOpenRecipe, onStartCooking }) {
 
           {matchedMeals.length > 0 ? (
             <div className="pantry-results-grid">
-              {matchedMeals.map(({ meal, matchedCount, matchedTerms }) => (
+              {matchedMeals.map(({ meal, found, missing }) => (
                 <article key={meal.name} className="pantry-meal-card">
                   <div className="pantry-meal-card-top">
                     <span className="pantry-match-badge">
-                      {matchedCount === 1 ? t("✓ Matches {n} item", { n: matchedCount }) : t("✓ Matches {n} items", { n: matchedCount })}
+                      {t("You have {have} of {total} ingredients", { have: found.length, total: found.length + missing.length })}
                     </span>
                     <h3 className="pantry-meal-name">{t(meal.name)}</h3>
                     <div className="pantry-meal-macros">
@@ -2484,7 +2436,7 @@ function PantryMatcher({ onOpenRecipe, onStartCooking }) {
                       <span>{meal.cook_time || "15 mins"}</span>
                     </div>
                     <div className="pantry-matched-ingrs-list">
-                      {t("Found in recipe:")} <strong>{matchedTerms.join(", ")}</strong>
+                      {missing.length ? <>{t("Still needed:")} <strong>{missing.join(", ")}</strong></> : t("All listed ingredients matched.")}
                     </div>
                   </div>
 
@@ -2519,6 +2471,25 @@ function PantryMatcher({ onOpenRecipe, onStartCooking }) {
 }
 
 // Main Root Application
+function loadBrowserHistory() {
+  try {
+    const history = JSON.parse(localStorage.getItem("smart_nutrition_history") || "[]");
+    return Array.isArray(history) ? history.filter((plan) => plan && typeof plan === "object").slice(0, 10)
+      .map((plan) => ({ ...plan, browserId: plan.browserId || createBrowserPlanId() })) : [];
+  } catch {
+    return [];
+  }
+}
+
+function updatePlanMeals(plan, dayName, update) {
+  const day = plan.is_weekly ? plan.days?.[dayName] : plan;
+  if (!day?.meals) return plan;
+  const meals = update(day.meals, day.target_calories ?? plan.target_calories);
+  if (!meals || meals === day.meals) return plan;
+  const updatedDay = { ...day, meals, ...mealTotals(meals) };
+  return plan.is_weekly ? { ...plan, days: { ...plan.days, [dayName]: updatedDay } } : updatedDay;
+}
+
 function App() {
   const emptyForm = {
     name: "",
@@ -2538,9 +2509,10 @@ function App() {
   const [form, setForm] = useState(emptyForm);
 
   const [mealPlan, setMealPlan] = useState(null);
+  const [planProfile, setPlanProfile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [generatingType, setGeneratingType] = useState("1day");
-  const [history, setHistory] = useState([]);
+  const [history, setHistory] = useState(loadBrowserHistory);
   const [showHistory, setShowHistory] = useState(false);
   const [lang, setLangState] = useState(() => {
     try {
@@ -2626,17 +2598,18 @@ function App() {
     if (type === "privacy") {
       setLegalModal({
         title: t("Privacy Policy"),
-        body: t("Privacy Policy (body)")
+        body: t("The app saves recent plans, hydration logs, and display preferences in this browser. Clear this site's browser data to remove them. The built-in planner calculates meals on this device. If a server is configured, your profile is sent to that server for planning and may be processed by its configured AI provider.")
       });
     } else if (type === "terms") {
       setLegalModal({
         title: t("Terms of Service"),
-        body: t("Terms of Service (body)")
+        body: t("Smart Nutrition provides general meal-planning estimates. Check recipe ingredients and product labels before cooking. Nutrition estimates and preferences do not replace advice from a qualified healthcare professional.")
       });
     } else if (type === "contact") {
       setLegalModal({
         title: t("Contact & Clinical Feedback"),
-        body: t("Contact (body)")
+        body: t("Report a problem or share feedback on GitHub. Leave personal and health information out of public issues."),
+        url: "https://github.com/abhishek7ab/Smart-Nutrition-Assistant/issues"
       });
     }
   };
@@ -2648,35 +2621,12 @@ function App() {
     }
   };
 
-  const toggleUnitSystem = () => {
-    setUnitSystem((prev) => {
-      const next = prev === "metric" ? "imperial" : "metric";
-      setForm((f) => {
-        if (prev === "metric" && next === "imperial") {
-          const lbs = f.weight_kg ? Math.round(parseFloat(f.weight_kg) * 2.20462) : "";
-          const inches = f.height_cm ? Math.round(parseFloat(f.height_cm) / 2.54) : "";
-          return { ...f, weight_kg: lbs, height_cm: inches, _ft: undefined, _in: undefined };
-        }
-
-        const kg = f.weight_kg ? (parseFloat(f.weight_kg) / 2.20462).toFixed(1) : "";
-        const cm = f.height_cm ? Math.round(parseFloat(f.height_cm) * 2.54) : "";
-        return { ...f, weight_kg: kg, height_cm: cm, _ft: undefined, _in: undefined };
-      });
-      return next;
-    });
-  };
-
-  // Imperial values are stored in inches and pounds; convert once before submitting.
-  const resolveMetricForm = (activeForm) => {
-    if (unitSystem === "metric") return activeForm;
-    const convertedCm = activeForm.height_cm ? Math.round(parseFloat(activeForm.height_cm) * 2.54) : activeForm.height_cm;
-    const convertedKg = activeForm.weight_kg ? (parseFloat(activeForm.weight_kg) / 2.20462).toFixed(1) : activeForm.weight_kg;
-    return { ...activeForm, height_cm: convertedCm, weight_kg: convertedKg };
-  };
+  const toggleUnitSystem = () => setUnitSystem((prev) => prev === "metric" ? "imperial" : "metric");
 
   const resetForm = () => {
     setForm({ ...emptyForm });
     setMealPlan(null);
+    setPlanProfile(null);
     setStatusMessage(t("Form cleared. Start again with your latest profile details."));
   };
 
@@ -2705,39 +2655,22 @@ function App() {
   };
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("smart_nutrition_history");
-      if (saved) {
-        setHistory(JSON.parse(saved));
-      }
-    } catch (e) {
-      console.error("Failed to load history", e);
-    }
-  }, []);
+    if (!mealPlan?.browserId) return;
+    setHistory((plans) => [mealPlan, ...plans.filter((plan) => plan.browserId !== mealPlan.browserId)].slice(0, 10));
+  }, [mealPlan]);
 
   useEffect(() => {
-    const name = (form.name || "").trim();
-    if (!name || !API_BASE) return;
-    let cancelled = false;
-    requestPlanApi(`/plans?name=${encodeURIComponent(name)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.plans) return;
-        setHistory(data.plans);
-        try {
-          localStorage.setItem("smart_nutrition_history", JSON.stringify(data.plans));
-        } catch (e) {
-          console.error(e);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [form.name]);
+    try {
+      localStorage.setItem("smart_nutrition_history", JSON.stringify(history));
+    } catch {
+      // Keep history available for the current session if browser storage is unavailable.
+    }
+  }, [history]);
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    const metricValue = name === "height_cm" || name === "weight_kg" ? toMetricMeasurement(value, name, unitSystem) : value;
+    setForm((previous) => ({ ...previous, [name]: metricValue }));
     if (statusMessage) {
       setStatusMessage(t("Add your profile details to create a personalized, goal-based nutrition plan."));
     }
@@ -2752,16 +2685,10 @@ function App() {
   };
 
   const calculateLiveMetrics = () => {
-    let h = parseFloat(form.height_cm);
-    let w = parseFloat(form.weight_kg);
-    const age = parseInt(form.age);
-
-    if (!h || !w || h <= 0 || w <= 0) return null;
-
-    if (unitSystem === "imperial") {
-      h = h * 2.54;
-      w = w / 2.20462;
-    }
+    if (invalidMeasurements(form).length) return null;
+    const h = Number(form.height_cm);
+    const w = Number(form.weight_kg);
+    const age = Number(form.age);
 
     const bmi = (w / ((h / 100) * (h / 100))).toFixed(1);
     let category = "Healthy Weight (ICMR)";
@@ -2794,49 +2721,27 @@ function App() {
 
   const liveMetrics = calculateLiveMetrics();
 
-  const handleGeneratePlan = async (type = "1day", customProfile = null) => {
-    const rawForm = customProfile || form;
-    const activeForm = resolveMetricForm(rawForm);
-    const missingFields = [];
-    let firstMissingInputId = null;
-
-    if (!activeForm.age) {
-      missingFields.push(t("Age"));
-      if (!firstMissingInputId) firstMissingInputId = "profile-age";
+  const makeProfilePayload = (activeForm) => {
+    const invalid = invalidMeasurements(activeForm);
+    if (invalid.length) {
+      const inputs = { age: ["Age", "age"], height_cm: ["Height", "height"], weight_kg: ["Weight", "weight"] };
+      const fields = invalid.map((field) => {
+        const [label] = inputs[field];
+        const [min, max] = measurementLimits[field];
+        const bounds = field === "age" ? [min, max] : [min, max].map((value) => displayMeasurement(value, field, unitSystem));
+        return `${t(label)} (${bounds.join("–")})`;
+      });
+      setStatusMessage(t("Check these values: {fields}. Use a whole number for age.", { fields: fields.join(", ") }));
+      const input = document.getElementById(`profile-${inputs[invalid[0]][1]}`);
+      input?.focus();
+      return null;
     }
-    if (!activeForm.height_cm) {
-      missingFields.push(unitSystem === "metric" ? t("Height (cm)") : t("Height (inches)"));
-      if (!firstMissingInputId) firstMissingInputId = "profile-height";
-    }
-    if (!activeForm.weight_kg) {
-      missingFields.push(unitSystem === "metric" ? t("Weight (kg)") : t("Weight (lbs)"));
-      if (!firstMissingInputId) firstMissingInputId = "profile-weight";
-    }
-
-    if (missingFields.length > 0) {
-      setStatusMessage(t("Please enter your {fields} before generating your meal plan.", { fields: missingFields.join(", ") }));
-      if (firstMissingInputId) {
-        const el = document.getElementById(firstMissingInputId);
-        if (el) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
-          el.focus();
-        }
-      }
-      return;
-    }
-
-    setLoading(true);
-    setGeneratingType(type);
-    setStatusMessage(type === "7day" ? t("Generating full 7-day varied weekly nutrition plan...") : t("Building your personalized daily nutrition plan..."));
-
-    const resolvedName = (activeForm.name || "").trim() || "You";
-
-    const payload = {
-      name: resolvedName,
-      age: parseInt(activeForm.age, 10) || 25,
+    return {
+      name: (activeForm.name || "").trim() || "You",
+      age: Number(activeForm.age),
       sex: activeForm.sex || "male",
-      height_cm: parseFloat(activeForm.height_cm) || 175,
-      weight_kg: parseFloat(activeForm.weight_kg) || 70,
+      height_cm: Number(activeForm.height_cm),
+      weight_kg: Number(activeForm.weight_kg),
       activity: activeForm.activity || "medium",
       goal: activeForm.goal || "maintain",
       diet: activeForm.diet || "indian vegetarian",
@@ -2847,6 +2752,14 @@ function App() {
       cuisine: activeForm.cuisine || "any",
       budget: activeForm.budget || "medium",
     };
+  };
+
+  const handleGeneratePlan = async (type = "1day", customProfile = null) => {
+    const payload = makeProfilePayload(customProfile || form);
+    if (!payload) return;
+    setLoading(true);
+    setGeneratingType(type);
+    setStatusMessage(type === "7day" ? t("Generating full 7-day varied weekly nutrition plan...") : t("Building your personalized daily nutrition plan..."));
 
     let result = null;
 
@@ -2874,15 +2787,10 @@ function App() {
     }
 
     if (result && !result.error) {
-      setMealPlan(result);
+      setMealPlan({ ...result, browserId: createBrowserPlanId() });
+      setPlanProfile(payload);
       setEatenMeals({}); // Reset tracker for new plan
-      try {
-        const updatedHistory = [result, ...history.filter((h) => h.date !== result.date || h.user_id !== result.user_id)].slice(0, 10);
-        setHistory(updatedHistory);
-        localStorage.setItem("smart_nutrition_history", JSON.stringify(updatedHistory));
-      } catch (e) {
-        console.error(e);
-      }
+      setSelectedDay(Object.keys(result.days || {})[0] || "Monday");
       setStatusMessage(type === "7day" ? t("Your 7-day nutrition plan is ready.") : t("Your personalized daily nutrition plan is ready."));
       setTimeout(() => {
         const resEl = document.getElementById("results-dashboard");
@@ -2898,14 +2806,9 @@ function App() {
   };
 
   const handleSwapMeal = async (idx, mealName, dayName) => {
-    const profilePayload = {
-      ...form,
-      name: form.name.trim() || "User",
-      age: parseInt(form.age, 10) || 25,
-      height_cm: parseFloat(form.height_cm) || 175,
-      weight_kg: parseFloat(form.weight_kg) || 70,
-      allergies: form.allergies ? (Array.isArray(form.allergies) ? form.allergies : form.allergies.split(",").map((a) => a.trim()).filter(Boolean)) : [],
-    };
+    if (!planProfile) return;
+    const profilePayload = planProfile;
+    const planId = mealPlan?.browserId;
 
     let newMeal = null;
 
@@ -2936,22 +2839,16 @@ function App() {
     }
 
     if (newMeal && !newMeal.error) {
-      setMealPlan((prev) => {
-        if (!prev) return prev;
-        if (prev.is_weekly && prev.days && dayName && prev.days[dayName]) {
-          const updatedDays = { ...prev.days };
-          const dayMeals = [...updatedDays[dayName].meals];
-          dayMeals[idx] = newMeal;
-          updatedDays[dayName] = { ...updatedDays[dayName], meals: dayMeals };
-          return { ...prev, days: updatedDays };
-        } else {
-          const newMeals = [...prev.meals];
-          newMeals[idx] = newMeal;
-          return { ...prev, meals: newMeals };
-        }
-      });
+      setMealPlan((previous) => previous?.browserId !== planId || !previous ? previous :
+        updatePlanMeals(previous, dayName, (meals) => meals.map((meal, index) => index === idx ? newMeal : meal)));
       setStatusMessage(t("Meal swapped: {name}", { name: newMeal.name }));
+    } else {
+      setStatusMessage(t("No matching replacement meal was found."));
     }
+  };
+
+  const handleAdjustPortions = (dayName) => {
+    setMealPlan((previous) => previous ? updatePlanMeals(previous, dayName, adjustPortions) : previous);
   };
 
   return (
@@ -3028,7 +2925,7 @@ function App() {
           </div>
 
           {/* Mobile dropdown */}
-          <nav className={`mobile-nav-dropdown ${navOpen ? "open" : ""}`} aria-label="Mobile navigation">
+          <nav className={`mobile-nav-dropdown ${navOpen ? "open" : ""}`} aria-label={t("Mobile navigation")}>
             {[
               { label: t("About"), id: "methodology" },
               { label: t("Meal plans"), id: "protocol-engine" },
@@ -3105,6 +3002,8 @@ function App() {
 
         {/* "What's in My Fridge?" Smart Pantry Matcher */}
         <PantryMatcher
+          diet={form.diet}
+          allergies={form.allergies}
           onOpenRecipe={(recipe) => setPreviewRecipe(recipe)}
           onStartCooking={(meal) => setCookingMeal(meal)}
         />
@@ -3166,6 +3065,9 @@ function App() {
                       className="history-item"
                       onClick={() => {
                         setMealPlan(h);
+                        setPlanProfile(null);
+                        setEatenMeals({});
+                        setSelectedDay(Object.keys(h.days || {})[0] || "Monday");
                         setShowHistory(false);
                         setStatusMessage(t("Restored saved plan for {user} ({date})", { user: h.user_id, date: h.date }));
                         setTimeout(() => {
@@ -3191,6 +3093,7 @@ function App() {
           {/* Profile Input Form */}
           <form
             className="floating-form"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
               handleGeneratePlan("1day");
@@ -3201,6 +3104,7 @@ function App() {
               <input
                 id="profile-name"
                 name="name"
+                maxLength={100}
                 placeholder={t("e.g. Aarav Sharma (or leave blank for 'You')")}
                 value={form.name}
                 onChange={handleChange}
@@ -3215,8 +3119,8 @@ function App() {
                   id="profile-age"
                   name="age"
                   type="number"
-                  min={1}
-                  max={120}
+                  min={measurementLimits.age[0]}
+                  max={measurementLimits.age[1]}
                   placeholder={t("Years")}
                   value={form.age}
                   onChange={handleChange}
@@ -3252,10 +3156,11 @@ function App() {
                   id="profile-height"
                   name="height_cm"
                   type="number"
-                  min={unitSystem === "metric" ? 50 : 20}
-                  max={unitSystem === "metric" ? 250 : 98}
+                  min={displayMeasurement(measurementLimits.height_cm[0], "height_cm", unitSystem)}
+                  max={displayMeasurement(measurementLimits.height_cm[1], "height_cm", unitSystem)}
+                  step="any"
                   placeholder={unitSystem === "metric" ? t("Height in cm") : t("Total inches")}
-                  value={form.height_cm}
+                  value={displayMeasurement(form.height_cm, "height_cm", unitSystem)}
                   onChange={handleChange}
                   required
                 />
@@ -3269,10 +3174,11 @@ function App() {
                   id="profile-weight"
                   name="weight_kg"
                   type="number"
-                  min={unitSystem === "metric" ? 20 : 44}
-                  max={unitSystem === "metric" ? 600 : 1300}
+                  min={displayMeasurement(measurementLimits.weight_kg[0], "weight_kg", unitSystem)}
+                  max={displayMeasurement(measurementLimits.weight_kg[1], "weight_kg", unitSystem)}
+                  step="any"
                   placeholder={unitSystem === "metric" ? t("Weight in kg") : t("Weight in pounds")}
-                  value={form.weight_kg}
+                  value={displayMeasurement(form.weight_kg, "weight_kg", unitSystem)}
                   onChange={handleChange}
                   required
                 />
@@ -3418,26 +3324,13 @@ function App() {
             </div>
           </form>
 
-          {/* Daily Hydration Tracker Component */}
-          <WaterTracker weight_kg={form.weight_kg || 70} />
-
-          {/* Calorie Progress Tracker */}
-          {mealPlan && (
-            <CalorieTracker
-              plan={mealPlan}
-              eatenMeals={eatenMeals}
-              currentDay={selectedDay}
-              onToggleMeal={(name) =>
-                setEatenMeals((prev) => ({ ...prev, [name]: !prev[name] }))
-              }
-            />
-          )}
-
           {/* Results Card */}
           {mealPlan ? (
             <MealPlanDisplay
+              key={mealPlan.browserId}
               plan={mealPlan}
-              onSwapMeal={handleSwapMeal}
+              onSwapMeal={planProfile ? handleSwapMeal : undefined}
+              onAdjustPortions={handleAdjustPortions}
               profile={form}
               selectedDay={selectedDay}
               onSelectDay={setSelectedDay}
@@ -3488,6 +3381,18 @@ function App() {
               </div>
             </div>
           )}
+          <WaterTracker weight_kg={form.weight_kg || 70} />
+          {mealPlan && (
+            <CalorieTracker
+              plan={mealPlan}
+              eatenMeals={eatenMeals[selectedDay] || {}}
+              currentDay={selectedDay}
+              onToggleMeal={(name) => setEatenMeals((previous) => {
+                const day = previous[selectedDay] || {};
+                return { ...previous, [selectedDay]: { ...day, [name]: !day[name] } };
+              })}
+            />
+          )}
           </div>
         </section>
 
@@ -3519,7 +3424,7 @@ function App() {
         {showFridgeSheet && (
           <PrintableFridgeSheet
             plan={mealPlan}
-            profile={form}
+            profile={planProfile}
             onClose={() => setShowFridgeSheet(false)}
           />
         )}
@@ -3534,6 +3439,11 @@ function App() {
               </div>
               <div style={{ padding: "18px 0", fontSize: "0.95rem", lineHeight: 1.7, color: "var(--text-body)" }}>
                 {legalModal.body}
+                {legalModal.url && (
+                  <p className="mt-3">
+                    <a className="underline" href={legalModal.url}>{t("Open GitHub issues")}</a>
+                  </p>
+                )}
               </div>
               <div className="recipe-modal-footer">
                 <button className="secondary-btn" type="button" onClick={() => setLegalModal(null)}>

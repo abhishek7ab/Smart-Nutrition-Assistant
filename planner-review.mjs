@@ -1,0 +1,112 @@
+export const measurementLimits = {
+  age: [10, 120],
+  height_cm: [50, 300],
+  weight_kg: [20, 400],
+};
+
+const imperialPerMetric = { height_cm: 1 / 2.54, weight_kg: 2.20462262185 };
+
+export function displayMeasurement(value, field, units) {
+  if (value === "" || units !== "imperial") return value;
+  return Number((value * imperialPerMetric[field]).toFixed(2));
+}
+
+export function toMetricMeasurement(value, field, units) {
+  if (value === "" || units !== "imperial") return value;
+  return Number((Number(value) / imperialPerMetric[field]).toFixed(2));
+}
+
+export function invalidMeasurements(profile) {
+  return Object.entries(measurementLimits).filter(([field, [min, max]]) => {
+    const value = Number(profile[field]);
+    return !Number.isFinite(value) || value < min || value > max || (field === "age" && !Number.isInteger(value));
+  }).map(([field]) => field);
+}
+
+export function mealTotals(meals) {
+  const totals = { actual_calories: 0, total_macros: { protein_g: 0, carbs_g: 0, fats_g: 0 } };
+  for (const meal of meals) {
+    if (meal.unavailable) continue;
+    totals.actual_calories += Number(meal.approx_calories) || 0;
+    for (const key of Object.keys(totals.total_macros)) totals.total_macros[key] += Number(meal.macros?.[key]) || 0;
+  }
+  return totals;
+}
+
+export function adjustPortions(meals, target) {
+  const total = mealTotals(meals).actual_calories;
+  const ratio = target / total;
+  if (!Number.isFinite(ratio) || ratio < 0.5 || ratio > 2 || meals.some(meal =>
+    meal.unavailable || !meal.approx_calories || (meal.serving_multiplier ?? 1) * ratio < 0.5 ||
+    (meal.serving_multiplier ?? 1) * ratio > 2
+  )) return null;
+
+  let apportioned = 0;
+  return meals.map((meal, index) => {
+    const calories = index === meals.length - 1 ? target - apportioned : Math.round(meal.approx_calories * ratio);
+    apportioned += calories;
+    return {
+      ...meal,
+      approx_calories: calories,
+      serving_multiplier: (meal.serving_multiplier ?? 1) * ratio,
+      macros: Object.fromEntries(Object.entries(meal.macros ?? {}).map(([key, value]) => [key, Math.round(value * ratio)])),
+    };
+  });
+}
+
+export function ingredientText(ingredient) {
+  if (ingredient && typeof ingredient === "object") {
+    const name = ingredient.name || ingredient.item;
+    return name ? [ingredient.amount || ingredient.quantity, name].filter(Boolean).join(" ") : Object.values(ingredient).join(" - ");
+  }
+  return String(ingredient ?? "").trim();
+}
+
+const fractions = { "¼": "1/4", "½": "1/2", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛": "1/8" };
+const units = { cup: "cup", cups: "cup", tbsp: "tbsp", tsp: "tsp", g: "g", kg: "kg", ml: "ml", l: "L", oz: "oz", lb: "lb" };
+
+function parseIngredient(text) {
+  const normalized = text.replace(/[¼½¾⅓⅔⅛]/g, (char, index) => (/\d/.test(text[index - 1] || "") ? " " : "") + fractions[char]);
+  const match = normalized.match(/^(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\/\d+)?)\s*(.+)$/);
+  if (!match || /^[\d/–—-]/.test(match[2])) return { amount: null, unit: "", name: text };
+  const amount = match[1].split(/\s+/).reduce((sum, part) => {
+    const [numerator, denominator = 1] = part.split("/").map(Number);
+    return sum + numerator / denominator;
+  }, 0);
+  if (!Number.isFinite(amount)) return { amount: null, unit: "", name: text };
+  const parts = match[2].match(/^(cups?|tbsp|tsp|kg|g|ml|l|oz|lb)\s+(.+)$/i);
+  return { amount, unit: parts ? units[parts[1].toLowerCase()] : "", name: parts ? parts[2] : match[2] };
+}
+
+export function aggregateIngredients(meals) {
+  const items = new Map();
+  for (const meal of meals) {
+    if (meal.unavailable) continue;
+    for (const ingredient of meal.ingredients ?? []) {
+      const text = ingredientText(ingredient);
+      if (!text) continue;
+      const item = parseIngredient(text);
+      const key = JSON.stringify([item.name.toLowerCase().replace(/\s+/g, " "), item.unit, item.amount === null]);
+      const previous = items.get(key);
+      if (item.amount !== null) item.amount = (previous?.amount ?? 0) + item.amount * (meal.serving_multiplier ?? 1);
+      items.set(key, item);
+    }
+  }
+  return Array.from(items, ([key, item]) => {
+    const quantity = item.amount === null ? null : Number(item.amount.toFixed(2));
+    const unit = item.unit === "cup" && quantity > 1 ? "cups" : item.unit;
+    return { key, name: item.name, text: [quantity, unit, item.name].filter(value => value !== null && value !== "").join(" ") };
+  });
+}
+
+export function matchPantry(ingredients, pantry) {
+  const tokenize = (text) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(" ") ?? "";
+  const terms = pantry.map(tokenize).filter(Boolean);
+  const found = [], missing = [];
+  for (const ingredient of ingredients) {
+    const text = ingredientText(ingredient);
+    const name = " " + tokenize(parseIngredient(text).name) + " ";
+    (terms.some(term => name.includes(" " + term + " ")) ? found : missing).push(text);
+  }
+  return { found, missing };
+}

@@ -279,11 +279,11 @@ export function generateClientMealSwap(profile, mealIndex = 0, currentMealName =
   return buildMeal(picked);
 }
 
-export function getAllCatalogMeals() {
+export function getAllCatalogMeals(diet) {
   const seen = new Set();
   const list = [];
   const diets = catalog.diets || {};
-  Object.keys(diets).forEach((dietKey) => {
+  (diet ? [getPoolKey(diet)] : Object.keys(diets)).forEach((dietKey) => {
     const slots = diets[dietKey] || {};
     Object.keys(slots).forEach((slotKey) => {
       const meals = slots[slotKey] || [];

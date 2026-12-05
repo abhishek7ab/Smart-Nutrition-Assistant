@@ -109,13 +109,15 @@ your browser after both services are running.
 Production builds use the built-in browser planner by default. To connect a
 deployed FastAPI backend, set `VITE_API_BASE_URL` to its public HTTPS base URL
 in the frontend's build environment and rebuild. Configure the backend's
-`ALLOWED_ORIGINS` to include the frontend origin. The current server history
-routes require access controls before exposing them to public users.
+`ALLOWED_ORIGINS` to include the frontend origin. Saved plans stay in browser
+storage even when a server generates the plan. The API no longer writes plans
+or makes historical records available by name or ID. Existing database files
+are left in place.
 
 1. The form collects the user's profile and preferences.
-2. The frontend sends the profile to the FastAPI backend.
-3. The backend estimates daily calories from the user's measurements and goal.
-4. The backend selects meals that match the diet and allergy preferences.
+2. The browser uses the built-in planner or sends the profile to the configured FastAPI backend.
+3. The planner estimates daily calories from the user's measurements and goal.
+4. The planner selects meals that match the diet and allergy preferences.
 5. The frontend displays the plan, macros, meal swaps, and grocery list.
 
 The app can use IBM Watsonx when it is configured. It also has built-in meal
