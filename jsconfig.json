@@ -8,8 +8,8 @@
   },
   "include": [
     "app.jsx",
-    "app.js",
-    "index.js"
+    "index.js",
+    "src"
   ],
   "exclude": [
     "node_modules",
