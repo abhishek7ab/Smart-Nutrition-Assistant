@@ -2,86 +2,55 @@ import React, { useState } from "react";
 import { t } from "../../i18n.js";
 import { Icon } from "./Icon.jsx";
 
-export function HeroSection({ onStartAssessment, onExploreDemo }) {
+export function HeroSection({ onFindMeal, onPlanWeek, onViewSaved }) {
   return (
     <section id="hero">
       <div className="hero-section">
         <div className="hero-left-content">
-          <div className="hero-eyebrow-pill">
-            <Icon.leaf className="eyebrow-leaf" />
-            {t("Whole-Food Clinical Nutrition")}
-          </div>
-
           <h1 className="hero-main-heading">
-            {t("Nourishing real food,")} <span>{t("scientifically tailored")}</span> {t("to your body.")}
+            {t("Cook with what you have.")} <span>{t("Plan the rest of your week.")}</span>
           </h1>
-
           <p className="hero-subdescription">
-            {t("Build a daily or weekly meal plan with recipes, estimated nutrition, and a grocery list.")}
+            {t("Find recipes for your Indian kitchen and turn a weekly meal plan into a grocery list.")}
           </p>
 
           <div className="hero-actions-group">
-            <button
-              type="button"
-              className="btn-hero-primary"
-              onClick={onStartAssessment}
-              id="hero-cta-assessment"
-            >
-              {t("Create my plan")}
-            </button>
+            <div className="hero-action-option">
+              <button
+                type="button"
+                className="btn-hero-primary"
+                onClick={onFindMeal}
+                id="hero-cta-pantry"
+                aria-describedby="hero-pantry-note"
+              >
+                {t("Find a meal from my pantry")}
+              </button>
+              <p id="hero-pantry-note">{t("Pick ingredients to see recipes and what you still need.")}</p>
+            </div>
 
-            <button
-              type="button"
-              className="btn-hero-secondary"
-              onClick={onExploreDemo}
-              id="hero-cta-demo"
-            >
-              {t("Explore sample plan")}
-            </button>
+            <div className="hero-action-option">
+              <button
+                type="button"
+                className="btn-hero-secondary"
+                onClick={onPlanWeek}
+                id="hero-cta-week"
+                aria-describedby="hero-week-note"
+              >
+                {t("Plan my week")}
+              </button>
+              <p id="hero-week-note">{t("Add your preferences for seven days of meals and a grocery list.")}</p>
+            </div>
           </div>
-          <p className="hero-no-commitment">{t("100% free & open. No credit card or account needed.")}</p>
+          {onViewSaved && (
+            <button type="button" className="hero-saved-link" onClick={onViewSaved}>
+              {t("View saved plans")}
+            </button>
+          )}
         </div>
 
         <div className="hero-visual-wrapper">
           <div className="hero-photo-container">
-            <img
-              src="./assets/hero_food.jpg"
-              alt="Vibrant whole-foods Mediterranean nourishment bowl with quinoa, avocado, edamame, fresh vegetables, and infused water"
-              loading="eager"
-            />
-            <div className="hero-photo-tag-top">
-              <span className="hero-organic-badge">
-                <Icon.leaf className="hero-badge-leaf" />
-                {t("100% Whole Foods • High Vitality")}
-              </span>
-            </div>
-            <div className="hero-floating-stats">
-              <div className="hero-floating-header">
-                <span className="hero-floating-pill-label">{t("Daily Nourishment Protocol")}</span>
-                <span className="hero-floating-micro-badge">{t("Metabolic Balance")}</span>
-              </div>
-              <div className="hero-floating-metrics-grid">
-                <div className="hero-stat-bubble">
-                  <span className="hero-stat-bubble-val green">2,100</span>
-                  <span className="hero-stat-bubble-lbl">{t("Energy (kcal)")}</span>
-                </div>
-                <div className="hero-stat-divider" />
-                <div className="hero-stat-bubble">
-                  <span className="hero-stat-bubble-val">140g</span>
-                  <span className="hero-stat-bubble-lbl">{t("Protein")}</span>
-                </div>
-                <div className="hero-stat-divider" />
-                <div className="hero-stat-bubble">
-                  <span className="hero-stat-bubble-val amber">38g</span>
-                  <span className="hero-stat-bubble-lbl">{t("Prebiotic Fiber")}</span>
-                </div>
-                <div className="hero-stat-divider" />
-                <div className="hero-stat-bubble">
-                  <span className="hero-stat-bubble-val blue">3.0 L</span>
-                  <span className="hero-stat-bubble-lbl">{t("Hydration")}</span>
-                </div>
-              </div>
-            </div>
+            <img src="./assets/hero_food.jpg" alt="" loading="eager" />
           </div>
         </div>
       </div>

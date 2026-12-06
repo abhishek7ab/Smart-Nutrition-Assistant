@@ -198,11 +198,16 @@ function App() {
     }
   };
 
-  const handleNavigateSection = (sectionId) => {
+  const handleNavigateSection = (sectionId, focusHeading = false) => {
     const el = document.getElementById(sectionId) || (sectionId === "hero" ? document.querySelector(".hero-section") : null);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
+    if (!el) return;
+    if (focusHeading) {
+      const target = el.querySelector("h2") || el;
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
     }
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    el.scrollIntoView({ behavior });
   };
 
   const closeMobileNav = () => {
@@ -212,13 +217,7 @@ function App() {
 
   const selectMobileSection = (sectionId) => {
     setNavOpen(false);
-    const section = document.getElementById(sectionId);
-    const target = section?.querySelector("h2") || section;
-    if (target) {
-      target.tabIndex = -1;
-      target.focus({ preventScroll: true });
-      section.scrollIntoView({ behavior: "smooth" });
-    }
+    handleNavigateSection(sectionId, true);
   };
 
   const toggleUnitSystem = () => setUnitSystem((prev) => prev === "metric" ? "imperial" : "metric");
@@ -575,19 +574,12 @@ function App() {
         </header>
 
         <HeroSection
-          onStartAssessment={() => {
-            const el = document.getElementById("protocol-engine");
-            if (el) {
-              el.scrollIntoView({ behavior: "smooth" });
-              const nameInput = el.querySelector('input[name="name"]');
-              if (nameInput) nameInput.focus();
-            }
-          }}
-          onExploreDemo={() => {
-            loadDemoProfile(true);
-            const el = document.getElementById("protocol-engine");
-            if (el) el.scrollIntoView({ behavior: "smooth" });
-          }}
+          onFindMeal={() => handleNavigateSection("pantry-matcher", true)}
+          onPlanWeek={() => handleNavigateSection("protocol-engine", true)}
+          onViewSaved={history.length > 0 ? () => {
+            setShowHistory(true);
+            handleNavigateSection("protocol-engine", true);
+          } : undefined}
         />
 
         <DietaryArchetypeStrip
@@ -625,7 +617,7 @@ function App() {
 
             <div className="generator-actions">
               <button className="btn-demo-quick" type="button" onClick={() => loadDemoProfile(true)}>
-                {t("Demo profile")}
+                {t("Explore sample plan")}
               </button>
               <button className="btn-reset-quick" type="button" onClick={resetForm}>
                 {t("Reset")}
@@ -636,6 +628,8 @@ function App() {
                 type="button"
                 onClick={() => setShowHistory(!showHistory)}
                 title={t("View saved nutrition plans")}
+                aria-expanded={showHistory}
+                aria-controls="saved-plans-drawer"
               >
                 {t("Saved plans")}{history.length > 0 ? ` (${history.length})` : ""}
               </button>
@@ -649,7 +643,7 @@ function App() {
           )}
 
           {showHistory && (
-            <div className="history-drawer">
+            <div className="history-drawer" id="saved-plans-drawer">
               <div className="history-header">
                 <h3>{t("Saved plans")}</h3>
                 <button className="close-btn" type="button" onClick={() => setShowHistory(false)} aria-label="Close saved plans">×</button>

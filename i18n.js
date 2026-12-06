@@ -68,6 +68,13 @@ export function dayShort(day) {
 }
 
 const MR_STRINGS = {
+  "Cook with what you have.": "घरच्या साहित्याने स्वयंपाक करा.",
+  "Plan the rest of your week.": "आठवड्याच्या जेवणाचे नियोजन करा.",
+  "Find recipes for your Indian kitchen and turn a weekly meal plan into a grocery list.": "भारतीय घरांसाठी पाककृती शोधा आणि साप्ताहिक आहार योजनेतून किराणा यादी तयार करा.",
+  "Find a meal from my pantry": "घरच्या साहित्यातून जेवण शोधा",
+  "Pick ingredients to see recipes and what you still need.": "साहित्य निवडा आणि जुळणाऱ्या पाककृती व अजून काय लागेल ते पाहा.",
+  "Plan my week": "माझ्या आठवड्याची योजना करा",
+  "Add your preferences for seven days of meals and a grocery list.": "सात दिवसांचे जेवण आणि किराणा यादी मिळवण्यासाठी तुमच्या पसंती सांगा.",
   "Thali builder": "थाळी तयार करा",
   "Build your thali": "तुमची थाळी तयार करा",
   "Start with a simple Indian plate. Swap any dish to see how the nutrition changes.": "साध्या भारतीय थाळीपासून सुरुवात करा. एखादा पदार्थ बदलून पोषणमूल्यांत होणारा बदल पाहा.",
