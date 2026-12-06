@@ -39,6 +39,11 @@ test("pantry matches report missing ingredients without matching inside words", 
   assert.deepEqual(match, { found: ["1 cup rice"], missing: ["100 g paneer", "salt to taste"] });
 });
 
+test("pantry matches handle singular and plural forms safely", () => {
+  const match = matchPantry(["2 tomatoes", "1 onion", "2 tbsp peanuts"], ["tomato", "onions", "pea"]);
+  assert.deepEqual(match, { found: ["2 tomatoes", "1 onion"], missing: ["2 tbsp peanuts"] });
+});
+
 test("cooking quantities use the shopping-list conversion rules", () => {
   assert.equal(scaledIngredientText("150g paneer", 1.6), "240 g paneer");
   assert.equal(scaledIngredientText({ name: "rice", amount: "½ cup" }, 2), "1 cup rice");

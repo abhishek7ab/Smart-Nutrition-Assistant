@@ -1,9 +1,8 @@
 import React, { useState } from "react";
 import { t, dayShort } from "../../i18n.js";
-import { adjustPortions, mealTotals, scaledIngredientText } from "../../planner-review.mjs";
+import { adjustPortions, getGroceryCategories, mealTotals, scaledIngredientText } from "../../planner-review.mjs";
 import { MacroDonutChart, WeeklyTrendVisualizer, MealTimelineVisualizer } from "./Visualizers.jsx";
 import { RecipeModal } from "./RecipeModal.jsx";
-import { getGroceryCategories } from "./PrintableFridgeSheet.jsx";
 
 export function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, onStartCooking, onOpenFridgeSheet, selectedDay: externalDay, onSelectDay }) {
   const [activeTab, setActiveTab] = useState("plan"); // "plan" | "grocery"

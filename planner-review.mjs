@@ -119,14 +119,50 @@ export function aggregateIngredients(meals) {
   return Array.from(items, ([key, item]) => ({ key, name: item.name, text: formatIngredient(item) }));
 }
 
+function pantryTermVariants(term) {
+  const variants = new Set([term]);
+  if (term.endsWith("es") && term.length > 4) variants.add(term.slice(0, -2));
+  if (term.endsWith("s") && term.length > 3) variants.add(term.slice(0, -1));
+  if (!term.endsWith("s")) {
+    variants.add(`${term}s`);
+    variants.add(`${term}es`);
+  }
+  return Array.from(variants);
+}
+
 export function matchPantry(ingredients, pantry) {
   const tokenize = (text) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(" ") ?? "";
-  const terms = pantry.map(tokenize).filter(Boolean);
+  const termGroups = pantry.map(tokenize).filter(Boolean).map(pantryTermVariants);
   const found = [], missing = [];
   for (const ingredient of ingredients) {
     const text = ingredientText(ingredient);
     const name = " " + tokenize(parseIngredient(text).name) + " ";
-    (terms.some(term => name.includes(" " + term + " ")) ? found : missing).push(text);
+    (termGroups.some(variants => variants.some(variant => name.includes(" " + variant + " "))) ? found : missing).push(text);
   }
   return { found, missing };
+}
+
+export function getGroceryCategories(plan) {
+  const categories = {
+    "Fresh produce": [],
+    "Protein & dairy": [],
+    "Grains & carbohydrates": [],
+    "Pantry & oils": [],
+  };
+  const meals = plan.is_weekly && plan.days
+    ? Object.values(plan.days).flatMap((day) => day.meals || [])
+    : plan.meals || [];
+  for (const item of aggregateIngredients(meals)) {
+    const name = item.name.toLowerCase();
+    let category = "Pantry & oils";
+    if (/\b(eggs?|chicken|salmon|fish|tofu|paneer|turkey|yogurt|milk|curd|cheese|soya)\b/.test(name)) {
+      category = "Protein & dairy";
+    } else if (/\b(spinach|palak|berries|apples?|bananas?|tomato(?:es)?|cucumbers?|broccoli|avocados?|peppers?|onions?|oranges?|guavas?|pomegranates?)\b/.test(name)) {
+      category = "Fresh produce";
+    } else if (/\b(oats?|rice|quinoa|bread|toast|wraps?|roti|paratha|chickpeas?|rajma|dal|lentils?|poha|khichdi|beans)\b/.test(name)) {
+      category = "Grains & carbohydrates";
+    }
+    categories[category].push(item);
+  }
+  return Object.fromEntries(Object.entries(categories).filter(([, items]) => items.length));
 }
