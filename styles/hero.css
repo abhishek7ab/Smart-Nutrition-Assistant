@@ -138,9 +138,9 @@
 
 /* Primary CTA */
 .btn-hero-primary {
-  background: var(--accent-green);
-  color: #ffffff;
-  border: 1.5px solid var(--accent-green);
+  background: var(--action-bg);
+  color: var(--action-ink);
+  border: 1.5px solid var(--action-bg);
   padding: 14px 30px;
   border-radius: var(--radius-full);
   font-size: 0.98rem;
@@ -153,8 +153,8 @@
 }
 
 .btn-hero-primary:hover {
-  background: var(--accent-green-dark);
-  border-color: var(--accent-green-dark);
+  background: var(--action-hover);
+  border-color: var(--action-hover);
 }
 
 .hero-no-commitment {
@@ -233,9 +233,14 @@
 
 .hero-photo-container img {
   width: 100%;
-  height: 480px;
+  height: auto;
+  aspect-ratio: 1;
   object-fit: cover;
   display: block;
+}
+
+@media (max-width: 600px) {
+  .hero-photo-container img { aspect-ratio: 5 / 4; }
 }
 
 /* ── Organic Badge on Top of Photo ─────────────── */

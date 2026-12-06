@@ -33,6 +33,16 @@ export function mealTotals(meals) {
   return totals;
 }
 
+export function mealMacroRatios(macros) {
+  const grams = [macros?.protein_g, macros?.carbs_g, macros?.fats_g];
+  if (grams.some(value => value == null || value === "" || !Number.isFinite(Number(value)) || Number(value) < 0)) return null;
+  const energy = grams.map((value, index) => Number(value) * (index === 2 ? 9 : 4));
+  const total = energy.reduce((sum, value) => sum + value, 0);
+  if (total <= 0) return null;
+  const [protein, carbs, fat] = energy.map(value => value * 100 / total);
+  return { protein, carbs, fat };
+}
+
 export function adjustPortions(meals, target) {
   const total = mealTotals(meals).actual_calories;
   const ratio = target / total;
@@ -119,6 +129,29 @@ export function aggregateIngredients(meals) {
   return Array.from(items, ([key, item]) => ({ key, name: item.name, text: formatIngredient(item) }));
 }
 
+const pantryAliases = [
+  ["spinach", "palak", "पालक"],
+  ["curd", "dahi", "दही", "yogurt", "yoghurt"],
+  ["onion", "kanda", "कांदा", "कांदे", "pyaaz", "pyaz", "प्याज"],
+  ["tomato", "tamatar", "टोमॅटो", "टमाटर"],
+  ["cucumber", "kakdi", "काकडी", "खीरा"],
+  ["potato", "batata", "बटाटा", "बटाटे", "aloo", "आलू"],
+  ["paneer", "पनीर"],
+  ["okra", "bhindi", "भेंडी", "भिंडी"],
+  ["chickpea", "chickpeas", "kabuli chana", "काबुली चणे", "chole", "छोले"],
+  ["moong", "mung", "मूग", "मूंग"],
+  ["rice", "तांदूळ", "chawal", "चावल"],
+  ["cooked rice", "भात", "शिजवलेला भात"],
+];
+
+const tokenizePantry = (text) =>
+  String(text).normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(" ") ?? "";
+
+export function pantryIngredientKey(ingredient) {
+  const term = tokenizePantry(ingredient);
+  return pantryAliases.find((names) => names.includes(term))?.[0] ?? term;
+}
+
 function pantryTermVariants(term) {
   const variants = new Set([term]);
   if (term.endsWith("es") && term.length > 4) variants.add(term.slice(0, -2));
@@ -131,13 +164,15 @@ function pantryTermVariants(term) {
 }
 
 export function matchPantry(ingredients, pantry) {
-  const tokenize = (text) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(" ") ?? "";
-  const termGroups = pantry.map(tokenize).filter(Boolean).map(pantryTermVariants);
+  const terms = [...new Set(pantry.map(pantryIngredientKey).filter(Boolean).flatMap((key) => {
+    const names = pantryAliases.find(([canonical]) => canonical === key) || [key];
+    return names.flatMap(pantryTermVariants);
+  }))];
   const found = [], missing = [];
   for (const ingredient of ingredients) {
     const text = ingredientText(ingredient);
-    const name = " " + tokenize(parseIngredient(text).name) + " ";
-    (termGroups.some(variants => variants.some(variant => name.includes(" " + variant + " "))) ? found : missing).push(text);
+    const name = " " + tokenizePantry(parseIngredient(text).name) + " ";
+    (terms.some((term) => name.includes(" " + term + " ")) ? found : missing).push(text);
   }
   return { found, missing };
 }

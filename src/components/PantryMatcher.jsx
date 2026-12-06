@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { t } from "../../i18n.js";
-import { matchPantry } from "../../planner-review.mjs";
+import { matchPantry, pantryIngredientKey } from "../../planner-review.mjs";
 import { filterAllergies, getAllCatalogMeals } from "../../nutritionEngineClient.js";
 import { Icon } from "./Icon.jsx";
 
@@ -92,6 +92,7 @@ export function PantryMatcher({ diet, allergies, onOpenRecipe, onStartCooking })
   const [slotFilter, setSlotFilter] = useState("all");
   const [readyOnly, setReadyOnly] = useState(false);
   const [showAllMatches, setShowAllMatches] = useState(false);
+  const [showAllStaples, setShowAllStaples] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
 
   useEffect(() => {
@@ -127,16 +128,18 @@ export function PantryMatcher({ diet, allergies, onOpenRecipe, onStartCooking })
 
   const addPantryItem = (rawValue) => {
     const val = String(rawValue || "").trim();
-    if (!val) return;
+    const key = pantryIngredientKey(val);
+    if (!key) return;
     setSelectedPantry((prev) => (
-      prev.some((item) => item.toLowerCase() === val.toLowerCase()) ? prev : [...prev, val]
+      prev.some((item) => pantryIngredientKey(item) === key) ? prev : [...prev, val]
     ));
   };
 
   const handleToggleStaple = (chip) => {
+    const key = pantryIngredientKey(chip);
     setSelectedPantry((prev) =>
-      prev.some((c) => c.toLowerCase() === chip.toLowerCase())
-        ? prev.filter((c) => c.toLowerCase() !== chip.toLowerCase())
+      prev.some((c) => pantryIngredientKey(c) === key)
+        ? prev.filter((c) => pantryIngredientKey(c) !== key)
         : [...prev, chip]
     );
   };
@@ -214,14 +217,21 @@ export function PantryMatcher({ diet, allergies, onOpenRecipe, onStartCooking })
                 type="text"
                 className="pantry-text-input"
                 aria-label={t("Ingredient name")}
-                placeholder={t("e.g. sweet potato")}
+                placeholder={t("e.g. palak or dahi")}
                 value={customInput}
+                maxLength={64}
                 onChange={(e) => setCustomInput(e.target.value)}
               />
               <button className="btn-add-ingredient" type="submit" disabled={!customInput.trim()} aria-label={t("Add ingredient")}>
                 {t("Add")}
               </button>
             </form>
+
+            {filteredMatches.length > 0 && (
+              <a className="pantry-jump-results" href="#pantry-recipe-matches">
+                {t("See recipe matches")} <span aria-hidden="true">↓</span>
+              </a>
+            )}
 
             {presets.length > 0 && (
               <div>
@@ -247,9 +257,9 @@ export function PantryMatcher({ diet, allergies, onOpenRecipe, onStartCooking })
 
             <div>
               <div className="pantry-staples-label">{t("Popular staple pantry items:")}</div>
-              <div className="pantry-staple-chips">
-                {visibleStaples.map((item) => {
-                  const isSelected = selectedPantry.some((s) => s.toLowerCase() === item.name.toLowerCase());
+              <div className="pantry-staple-chips" id="pantry-staples">
+                {(showAllStaples ? visibleStaples : visibleStaples.slice(0, 10)).map((item) => {
+                  const isSelected = selectedPantry.some((s) => pantryIngredientKey(s) === pantryIngredientKey(item.name));
                   return (
                     <button
                       key={item.name}
@@ -263,6 +273,12 @@ export function PantryMatcher({ diet, allergies, onOpenRecipe, onStartCooking })
                   );
                 })}
               </div>
+              {visibleStaples.length > 10 && (
+                <button type="button" className="pantry-more-staples" aria-expanded={showAllStaples} aria-controls="pantry-staples"
+                  onClick={() => setShowAllStaples((previous) => !previous)}>
+                  {t(showAllStaples ? "Show fewer staples" : "Show all staples")}
+                </button>
+              )}
             </div>
 
             {selectedPantry.length > 0 && (
@@ -295,7 +311,7 @@ export function PantryMatcher({ diet, allergies, onOpenRecipe, onStartCooking })
           <div className="pantry-results">
             <div className="pantry-results-header">
               <div className="pantry-results-title-group">
-                <h3>{t("Recipe matches")}</h3>
+                <h3 id="pantry-recipe-matches" tabIndex={-1}>{t("Recipe matches")}</h3>
                 <span className="pantry-results-count" role="status">
                   {filteredMatches.length > 0
                     ? t("{n} recipes", { n: filteredMatches.length })

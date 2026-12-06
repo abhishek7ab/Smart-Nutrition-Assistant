@@ -303,7 +303,7 @@ def _blocked_meal(slot: str, allergies: List[str]) -> Dict[str, Any]:
         "cook_time": "—",
         "difficulty": "—",
         "instructions": [
-            "Remove one allergy keyword, or switch diet (for example vegan if avoiding dairy).",
+            "Keep your allergies on the profile. Try a different diet preference if it fits your needs, or choose another meal.",
             "Then generate the plan again.",
         ],
         "swaps": {},

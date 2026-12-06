@@ -2,7 +2,7 @@
 
 .result-actions-bar {
   position: sticky;
-  top: 72px;
+  top: var(--site-header-height);
   z-index: 5;
   display: flex;
   flex-wrap: wrap;
@@ -13,6 +13,12 @@
   background: var(--card-bg);
   border-bottom: 1px solid var(--card-border);
 }
+
+.meal-swap-feedback {
+  color: var(--text-body);
+  font-size: .85rem;
+}
+.meal-swap-feedback:not(:empty) { margin: 8px 0; }
 
 .result-actions-bar .view-tabs {
   gap: 12px;

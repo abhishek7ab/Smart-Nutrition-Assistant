@@ -68,6 +68,8 @@
    2. STANDARD SMARTPHONES & PHABLETS (<= 768px)
    ========================================================================== */
 @media (max-width: 768px) {
+  :root { --site-header-height: 64px; }
+
   html, body {
     overflow-x: clip;
   }
@@ -1007,7 +1009,7 @@
 
 @media (max-width: 768px) {
   .header-inner {
-    height: 64px;
+    height: var(--site-header-height);
     padding: 0 16px;
   }
 

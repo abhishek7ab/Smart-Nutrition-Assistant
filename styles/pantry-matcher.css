@@ -98,6 +98,36 @@
 
 .pantry-staple-chips { margin-top: 8px; }
 
+.pantry-more-staples {
+  margin-top: 8px;
+  padding: 4px 2px;
+  min-height: 38px;
+  border: 0;
+  background: transparent;
+  color: var(--text-body);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pantry-jump-results {
+  display: none;
+  color: var(--text-main);
+  font-size: .86rem;
+}
+
+@media (max-width: 920px) {
+  .pantry-jump-results {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 44px;
+    border: 1px solid var(--input-border);
+    border-radius: 10px;
+    padding-inline: 12px;
+  }
+}
+
 .staple-chip,
 .active-ingr-pill {
   display: inline-flex;

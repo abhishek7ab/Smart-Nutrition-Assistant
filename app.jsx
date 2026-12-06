@@ -103,7 +103,9 @@ function App() {
   });
   setLang(lang); // set before child components render
 
-  const [statusMessage, setStatusMessage] = useState(t("Add your profile details to create a personalized, goal-based nutrition plan."));
+  const [status, setStatus] = useState(null);
+  const setStatusMessage = (key, vars, invalidFields = []) => setStatus({ key, vars, invalidFields });
+  const statusMessage = status ? t(status.key, typeof status.vars === "function" ? status.vars() : status.vars) : "";
   const [selectedArchetype, setSelectedArchetype] = useState("balanced");
   const [previewRecipe, setPreviewRecipe] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
@@ -159,7 +161,7 @@ function App() {
       diet: arch.dietVal,
       goal: arch.goalVal,
     }));
-    setStatusMessage(t("Calibrated to {name} ({split}). Ready to generate plan.", { name: t(arch.name), split: arch.macroSplit }));
+    setStatusMessage("Calibrated to {name} ({split}). Ready to generate plan.", () => ({ name: t(arch.name), split: arch.macroSplit }));
     const el = document.getElementById("protocol-engine");
     if (el) {
       el.scrollIntoView({ behavior: "smooth" });
@@ -168,7 +170,7 @@ function App() {
 
   const handleFooterSelectDiet = (dietValue) => {
     setForm((prev) => ({ ...prev, diet: dietValue }));
-    setStatusMessage(t("Diet preference set to {diet}. Ready to calculate plan.", { diet: t(dietValue) }));
+    setStatusMessage("Diet preference set to {diet}. Ready to calculate plan.", () => ({ diet: t(dietValue) }));
     const el = document.getElementById("protocol-engine");
     if (el) {
       el.scrollIntoView({ behavior: "smooth" });
@@ -220,13 +222,16 @@ function App() {
     handleNavigateSection(sectionId, true);
   };
 
-  const toggleUnitSystem = () => setUnitSystem((prev) => prev === "metric" ? "imperial" : "metric");
+  const toggleUnitSystem = () => {
+    setUnitSystem((prev) => prev === "metric" ? "imperial" : "metric");
+    if (status?.invalidFields.length) setStatus(null);
+  };
 
   const resetForm = () => {
     setForm({ ...emptyForm });
     setMealPlan(null);
     setPlanProfile(null);
-    setStatusMessage(t("Form cleared. Start again with your latest profile details."));
+    setStatusMessage("Form cleared. Start again with your latest profile details.");
   };
 
   const loadDemoProfile = (autoGenerate = false) => {
@@ -249,7 +254,7 @@ function App() {
     if (autoGenerate) {
       handleGeneratePlan("1day", demo);
     } else {
-      setStatusMessage(t("Demo profile loaded. Choose a 1-day or 7-day plan below."));
+      setStatusMessage("Demo profile loaded. Choose a 1-day or 7-day plan below.");
     }
   };
 
@@ -270,9 +275,7 @@ function App() {
     const { name, value } = e.target;
     const metricValue = name === "height_cm" || name === "weight_kg" ? toMetricMeasurement(value, name, unitSystem) : value;
     setForm((previous) => ({ ...previous, [name]: metricValue }));
-    if (statusMessage) {
-      setStatusMessage(t("Add your profile details to create a personalized, goal-based nutrition plan."));
-    }
+    if (!loading) setStatus(null);
   };
 
   const handleConditionToggle = (conditionId) => {
@@ -324,13 +327,15 @@ function App() {
     const invalid = invalidMeasurements(activeForm);
     if (invalid.length) {
       const inputs = { age: ["Age", "age"], height_cm: ["Height", "height"], weight_kg: ["Weight", "weight"] };
-      const fields = invalid.map((field) => {
+      const describeField = (field) => {
         const [label] = inputs[field];
         const [min, max] = measurementLimits[field];
         const bounds = field === "age" ? [min, max] : [min, max].map((value) => displayMeasurement(value, field, unitSystem));
         return `${t(label)} (${bounds.join("–")})`;
-      });
-      setStatusMessage(t("Check these values: {fields}. Use a whole number for age.", { fields: fields.join(", ") }));
+      };
+      setStatusMessage("Check these values: {fields}. Use a whole number for age.", () => ({
+        fields: invalid.map(describeField).join(", "),
+      }), invalid);
       const input = document.getElementById(`profile-${inputs[invalid[0]][1]}`);
       input?.focus();
       return null;
@@ -358,7 +363,7 @@ function App() {
     if (!payload) return;
     setLoading(true);
     setGeneratingType(type);
-    setStatusMessage(type === "7day" ? t("Generating full 7-day varied weekly nutrition plan...") : t("Building your personalized daily nutrition plan..."));
+    setStatusMessage(type === "7day" ? "Generating full 7-day varied weekly nutrition plan..." : "Building your personalized daily nutrition plan...");
 
     let result = null;
 
@@ -380,9 +385,11 @@ function App() {
 
     // 2. Seamless Client-Side Fallback Engine if backend unavailable
     if (!result || result.error) {
-      result = type === "7day"
-        ? generateClientWeeklyPlan(payload)
-        : generateClientSingleDayPlan(payload);
+      try {
+        result = type === "7day" ? generateClientWeeklyPlan(payload) : generateClientSingleDayPlan(payload);
+      } catch {
+        result = null;
+      }
     }
 
     if (result && !result.error) {
@@ -390,15 +397,12 @@ function App() {
       setPlanProfile(payload);
       setEatenMeals({}); // Reset tracker for new plan
       setSelectedDay(Object.keys(result.days || {})[0] || "Monday");
-      setStatusMessage(type === "7day" ? t("Your 7-day nutrition plan is ready.") : t("Your personalized daily nutrition plan is ready."));
+      setStatusMessage(type === "7day" ? "Your 7-day nutrition plan is ready." : "Your personalized daily nutrition plan is ready.");
       setTimeout(() => {
-        const resEl = document.getElementById("results-dashboard");
-        if (resEl) {
-          resEl.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
+        handleNavigateSection("results-dashboard", true);
       }, 100);
     } else {
-      setStatusMessage(t("Could not generate plan. Please verify your age, height, and weight inputs."));
+      setStatusMessage("We couldn’t build a meal plan. Please try again.");
     }
 
     setLoading(false);
@@ -406,7 +410,7 @@ function App() {
 
   const handleSwapMeal = async (idx, mealName, dayName) => {
     const preferences = mealPlan?.swapPreferences;
-    if (!preferences) return;
+    if (!preferences) return false;
     const planId = mealPlan?.browserId;
 
     let newMeal = null;
@@ -433,10 +437,9 @@ function App() {
     if (newMeal && !newMeal.error) {
       setMealPlan((previous) => previous?.browserId !== planId || !previous ? previous :
         updatePlanMeals(previous, dayName, (meals) => meals.map((meal, index) => index === idx ? newMeal : meal)));
-      setStatusMessage(t("Meal swapped: {name}", { name: t(newMeal.name) }));
-    } else {
-      setStatusMessage(t("No matching replacement meal was found."));
+      return true;
     }
+    return false;
   };
 
   const handleAdjustPortions = (dayName) => {
@@ -451,7 +454,7 @@ function App() {
       if (!name) return;
       setHistory((plans) => plans.map((plan) => plan.browserId === planId ? { ...plan, title: name } : plan));
       setMealPlan((plan) => plan?.browserId === planId ? { ...plan, title: name } : plan);
-      setStatusMessage(t("Saved plan renamed."));
+      setStatusMessage("Saved plan renamed.");
     } else {
       setHistory((plans) => plans.filter((plan) => plan.browserId !== planId));
       if (mealPlan?.browserId === planId) {
@@ -459,7 +462,7 @@ function App() {
         setPlanProfile(null);
         setEatenMeals({});
       }
-      setStatusMessage(t("Saved plan deleted."));
+      setStatusMessage("Saved plan deleted.");
       requestAnimationFrame(() => document.getElementById("history-drawer-toggle")?.focus());
     }
     setHistoryAction(null);
@@ -616,10 +619,10 @@ function App() {
             </div>
 
             <div className="generator-actions">
-              <button className="btn-demo-quick" type="button" onClick={() => loadDemoProfile(true)}>
+              <button className="btn-demo-quick" type="button" disabled={loading} onClick={() => loadDemoProfile(true)}>
                 {t("Explore sample plan")}
               </button>
-              <button className="btn-reset-quick" type="button" onClick={resetForm}>
+              <button className="btn-reset-quick" type="button" disabled={loading} onClick={resetForm}>
                 {t("Reset")}
               </button>
               <button
@@ -636,11 +639,7 @@ function App() {
             </div>
           </div>
 
-          {statusMessage && (
-            <div className="status-banner" aria-live="polite">
-              {statusMessage}
-            </div>
-          )}
+          <div id="planner-status" className="status-banner" role="status">{statusMessage}</div>
 
           {showHistory && (
             <div className="history-drawer" id="saved-plans-drawer">
@@ -662,7 +661,7 @@ function App() {
                           setEatenMeals({});
                           setSelectedDay(Object.keys(h.days || {})[0] || "Monday");
                           setShowHistory(false);
-                          setStatusMessage(t("Restored saved plan for {user} ({date})", { user: title, date: h.date }));
+                          setStatusMessage("Restored saved plan for {user} ({date})", { user: title, date: h.date });
                           requestAnimationFrame(() => {
                             const results = document.getElementById("results-dashboard");
                             results?.focus({ preventScroll: true });
@@ -713,6 +712,8 @@ function App() {
                 <label htmlFor="profile-age">{t("Age")}</label>
                 <input
                   id="profile-age"
+                  aria-invalid={status?.invalidFields.includes("age") || undefined}
+                  aria-describedby={status?.invalidFields.includes("age") ? "planner-status" : undefined}
                   name="age"
                   type="number"
                   min={measurementLimits.age[0]}
@@ -750,6 +751,8 @@ function App() {
                 </div>
                 <input
                   id="profile-height"
+                  aria-invalid={status?.invalidFields.includes("height_cm") || undefined}
+                  aria-describedby={status?.invalidFields.includes("height_cm") ? "planner-status" : undefined}
                   name="height_cm"
                   type="number"
                   min={displayMeasurement(measurementLimits.height_cm[0], "height_cm", unitSystem)}
@@ -768,6 +771,8 @@ function App() {
                 <label htmlFor="profile-weight">{unitSystem === "metric" ? t("Weight (kg)") : t("Weight (lbs)")}</label>
                 <input
                   id="profile-weight"
+                  aria-invalid={status?.invalidFields.includes("weight_kg") || undefined}
+                  aria-describedby={status?.invalidFields.includes("weight_kg") ? "planner-status" : undefined}
                   name="weight_kg"
                   type="number"
                   min={displayMeasurement(measurementLimits.weight_kg[0], "weight_kg", unitSystem)}
@@ -876,13 +881,6 @@ function App() {
                 </div>
               </div>
             </div>
-
-            {statusMessage && (
-              <div className="form-inline-status">
-                <Icon.leaf style={{ width: 16, height: 16, flexShrink: 0 }} />
-                <span>{statusMessage}</span>
-              </div>
-            )}
 
             <div className="btn-actions-row">
               <button

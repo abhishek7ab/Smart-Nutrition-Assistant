@@ -70,7 +70,10 @@ button, input, select, textarea {
 
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--accent-green);
   outline-offset: 2px;
 }
@@ -84,8 +87,9 @@ select:focus-visible {
 
 /* Keep anchored sections clear of the sticky header */
 section[id],
-#results-dashboard {
-  scroll-margin-top: 92px;
+#results-dashboard,
+#pantry-recipe-matches {
+  scroll-margin-top: calc(var(--site-header-height) + 12px);
 }
 
 /* ── Shared editorial primitives ───────────── */

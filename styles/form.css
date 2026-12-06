@@ -81,10 +81,11 @@
   background: var(--accent-green-light);
 }
 
-.generator-actions > * + *::before {
-  content: '·';
-  margin-right: 8px;
-  color: var(--card-border);
+.generator-actions > button {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  min-height: 38px;
+  padding: 6px 12px;
 }
 
 /* Status message */
@@ -101,6 +102,8 @@
   text-align: left;
   animation: fadeIn 0.25s ease;
 }
+.status-banner:empty { margin: 0; padding: 0; border: 0; }
+.floating-form input[aria-invalid="true"] { border-color: var(--accent-red); }
 
 .status-banner strong,
 .status-banner b { color: var(--text-main); }
@@ -306,9 +309,9 @@
 }
 
 .generate-btn {
-  background: var(--accent-green);
-  color: #ffffff;
-  border: 1.5px solid var(--accent-green);
+  background: var(--action-bg);
+  color: var(--action-ink);
+  border: 1.5px solid var(--action-bg);
   padding: 15px 22px;
   border-radius: var(--radius-full);
   font-size: 0.96rem;
@@ -322,8 +325,8 @@
 }
 
 .generate-btn:hover:not(:disabled) {
-  background: var(--accent-green-dark);
-  border-color: var(--accent-green-dark);
+  background: var(--action-hover);
+  border-color: var(--action-hover);
 }
 
 .generate-btn.weekly-btn {

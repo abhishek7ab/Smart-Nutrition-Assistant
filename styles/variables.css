@@ -27,6 +27,10 @@
   --accent-green-dark:  #1e6b3b;
   --accent-green-light: #eaf6ee;
   --accent-green-mid:   #d1ead9;
+  --action-bg:          #21663d;
+  --action-hover:       #184f2f;
+  --action-ink:         #ffffff;
+  --site-header-height: 72px;
 
   /* ── Warm & Supporting Accents ─────────────── */
   --accent-warm:        #b5643a;
@@ -118,6 +122,9 @@ body.theme-dark,
   --accent-green-dark:  #38a169;  /* Deep pine green */
   --accent-green-light: rgba(72, 187, 120, 0.14);
   --accent-green-mid:   rgba(72, 187, 120, 0.28);
+  --action-bg:          #48bb78;
+  --action-hover:       #65ce8b;
+  --action-ink:         #102318;
 
   /* ── Warm & Supporting Earth Accents ───────── */
   --accent-warm:        #e07a5f;  /* Terracotta clay */

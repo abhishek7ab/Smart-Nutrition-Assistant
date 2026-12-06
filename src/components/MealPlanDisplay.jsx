@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { t, dayShort } from "../../i18n.js";
-import { adjustPortions, getGroceryCategories, mealTotals, scaledIngredientText } from "../../planner-review.mjs";
+import { adjustPortions, getGroceryCategories, mealMacroRatios, mealTotals, scaledIngredientText } from "../../planner-review.mjs";
 import { MacroDonutChart, WeeklyTrendVisualizer, MealTimelineVisualizer } from "./Visualizers.jsx";
 import { RecipeModal } from "./RecipeModal.jsx";
 
@@ -11,6 +11,7 @@ export function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, onStartCoo
   const setSelectedDay = onSelectDay || setInternalDay;
   const [checkedItems, setCheckedItems] = useState({});
   const [swappingIdx, setSwappingIdx] = useState(null);
+  const [swapFeedback, setSwapFeedback] = useState(null);
   const [selectedRecipe, setSelectedRecipe] = useState(null);
   const [copyFeedback, setCopyFeedback] = useState("");
 
@@ -37,8 +38,12 @@ export function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, onStartCoo
 
   const handleSwapClick = async (idx, mealName) => {
     setSwappingIdx(idx);
+    setSwapFeedback(null);
     try {
-      await onSwapMeal(idx, mealName, selectedDay);
+      const changed = await onSwapMeal(idx, mealName, selectedDay);
+      setSwapFeedback({ idx, day: selectedDay, changed });
+    } catch {
+      setSwapFeedback({ idx, day: selectedDay, changed: false });
     } finally {
       setSwappingIdx(null);
     }
@@ -183,13 +188,8 @@ export function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, onStartCoo
                 slot = defaultSlots[idx] || t("Meal {n}", { n: idx + 1 });
               }
 
-              const mP = Number(meal.macros?.protein_g) || 20;
-              const mC = Number(meal.macros?.carbs_g) || 40;
-              const mF = Number(meal.macros?.fats_g) || 10;
-              const mTotalCal = (mP * 4) + (mC * 4) + (mF * 9) || 1;
-              const pW = Math.round(((mP * 4) / mTotalCal) * 100);
-              const cW = Math.round(((mC * 4) / mTotalCal) * 100);
-              const fW = Math.max(0, 100 - pW - cW);
+              const ratios = meal.unavailable ? null : mealMacroRatios(meal.macros);
+              const feedback = swapFeedback?.idx === idx && swapFeedback.day === selectedDay ? swapFeedback : null;
 
               return (
                 <article className={`meal-item !p-4 sm:!p-6 ${meal.unavailable ? "meal-blocked" : ""}`} key={idx}>
@@ -202,30 +202,21 @@ export function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, onStartCoo
                           {meal.serving_multiplier && (
                             <span className="meal-tag">{t("{n}× base portion", { n: Number(meal.serving_multiplier.toFixed(2)) })}</span>
                           )}
-                          <span className="meal-tag">{t(meal.prep_time || "10 mins")} {t("prep")}</span>
-                          <span className="meal-tag">{t(meal.cook_time || "15 mins")} {t("cook")}</span>
-                          <span className="meal-tag difficulty">{t(meal.difficulty || "Easy")}</span>
-                          {mP >= 28 && (
-                            <span className="meal-highlight-badge badge-high-protein">
-                              {t("High protein")}
-                            </span>
-                          )}
-                          {mC >= 45 && (
-                            <span className="meal-highlight-badge badge-high-fiber">
-                              {t("Sustained energy")}
-                            </span>
-                          )}
-                          {(meal.prep_time || "").includes("5") && (
-                            <span className="meal-highlight-badge badge-quick">
-                              {t("Quick prep")}
-                            </span>
+                          {!meal.unavailable && (
+                            <>
+                              {meal.prep_time && <span className="meal-tag">{t(meal.prep_time)} {t("prep")}</span>}
+                              {meal.cook_time && <span className="meal-tag">{t(meal.cook_time)} {t("cook")}</span>}
+                              {meal.difficulty && <span className="meal-tag difficulty">{t(meal.difficulty)}</span>}
+                            </>
                           )}
                         </div>
                       </div>
                     </div>
 
                     <div className="meal-header-actions flex-wrap">
-                      <span className="cal-badge">{meal.approx_calories} {t("kcal")}</span>
+                      {!meal.unavailable && meal.approx_calories != null && (
+                        <span className="cal-badge">{meal.approx_calories} {t("kcal")}</span>
+                      )}
                       {!meal.unavailable && (
                         <>
                           <button
@@ -245,26 +236,29 @@ export function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, onStartCoo
                           </button>
                         </>
                       )}
-                      <button
+                      {!meal.unavailable && <button
                         className="swap-meal-btn"
                         type="button"
                         onClick={() => handleSwapClick(idx, meal.name)}
-                        disabled={!onSwapMeal || swappingIdx !== null || meal.unavailable}
+                        disabled={!onSwapMeal || swappingIdx !== null}
                         title={!onSwapMeal ? t("Generate a fresh plan to swap meals.") : undefined}
                       >
                         {swappingIdx === idx ? t("Swapping…") : t("Swap")}
-                      </button>
+                      </button>}
                     </div>
                   </div>
 
-                  <div
-                    className="meal-macro-ratio-bar"
-                    title={`Macros: ${mP}g Protein (${pW}%), ${mC}g Carbs (${cW}%), ${mF}g Fats (${fW}%)`}
-                  >
-                    <div className="ratio-seg ratio-p" style={{ width: `${pW}%` }} />
-                    <div className="ratio-seg ratio-c" style={{ width: `${cW}%` }} />
-                    <div className="ratio-seg ratio-f" style={{ width: `${fW}%` }} />
+                  <div className="meal-swap-feedback" role="status">
+                    {feedback && t(feedback.changed ? "Meal updated." : "No matching replacement meal was found.")}
                   </div>
+
+                  {ratios && (
+                    <div className="meal-macro-ratio-bar" aria-hidden="true">
+                      <div className="ratio-seg ratio-p" style={{ width: `${ratios.protein}%` }} />
+                      <div className="ratio-seg ratio-c" style={{ width: `${ratios.carbs}%` }} />
+                      <div className="ratio-seg ratio-f" style={{ width: `${ratios.fat}%` }} />
+                    </div>
+                  )}
 
                   <div className="meal-body">
                     {meal.ingredients && meal.ingredients.length > 0 && (
@@ -290,7 +284,7 @@ export function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, onStartCoo
                         </div>
                       )}
 
-                      {meal.macros && (
+                      {ratios && (
                         <div className="meal-mini-macros">
                           <span className="macro-mini-pill p">{t("Protein")} <b>{meal.macros.protein_g}g</b></span>
                           <span className="macro-mini-pill c">{t("Carbs")} <b>{meal.macros.carbs_g}g</b></span>

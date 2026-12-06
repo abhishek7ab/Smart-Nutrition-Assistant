@@ -154,7 +154,7 @@ function blockedMeal(slot, allergies) {
     prep_time: "—",
     cook_time: "—",
     difficulty: "—",
-    instructions: ["Remove one allergy keyword, or switch diet.", "Then generate the plan again."],
+    instructions: ["Keep your allergies on the profile. Try a different diet preference if it fits your needs, or choose another meal."],
     unavailable: true,
     allergy_blocked: true,
   };

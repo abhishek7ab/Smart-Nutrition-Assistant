@@ -60,6 +60,11 @@ export function ThaliBuilder({ diet = "", allergies = "" }) {
         </div>
       </header>
 
+      <div className="thali-mobile-total" aria-hidden="true">
+        <span>{t("Estimated per plate")}</span>
+        <strong>{Math.round(totals.calories)} {t("kcal")}</strong>
+      </div>
+
       <div className="thali-workspace">
         <div className="thali-dish-grid">
           {THALI_GROUPS.map((group) => {

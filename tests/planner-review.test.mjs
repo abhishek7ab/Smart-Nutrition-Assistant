@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { displayMeasurement, toMetricMeasurement, invalidMeasurements, mealTotals, adjustPortions, aggregateIngredients, matchPantry, scaledIngredientText, browserSwapPreferences } from "../planner-review.mjs";
+import { displayMeasurement, toMetricMeasurement, invalidMeasurements, mealTotals, adjustPortions, aggregateIngredients, matchPantry, scaledIngredientText, browserSwapPreferences, pantryIngredientKey, mealMacroRatios } from "../planner-review.mjs";
 
 test("displaying imperial units preserves canonical measurements", () => {
   assert.equal(displayMeasurement(74, "weight_kg", "imperial"), 163.14);
@@ -42,6 +42,23 @@ test("pantry matches report missing ingredients without matching inside words", 
 test("pantry matches handle singular and plural forms safely", () => {
   const match = matchPantry(["2 tomatoes", "1 onion", "2 tbsp peanuts"], ["tomato", "onions", "pea"]);
   assert.deepEqual(match, { found: ["2 tomatoes", "1 onion"], missing: ["2 tbsp peanuts"] });
+});
+
+test("pantry ingredient aliases work in Marathi and Romanized spellings", () => {
+  assert.equal(pantryIngredientKey("  पालक "), pantryIngredientKey("spinach"));
+  assert.deepEqual(matchPantry(["1 cup spinach", "1 cup dahi", "1 chopped onion", "3 tsp moong dal"], ["पालक", "curd", "kanda", "chana dal"]), {
+    found: ["1 cup spinach", "1 cup dahi", "1 chopped onion"],
+    missing: ["3 tsp moong dal"],
+  });
+  assert.equal(matchPantry(["1 cup spinach"], ["baby palak"]).found.length, 0);
+});
+
+test("macro bars use the recorded grams and omit unavailable or unknown data", () => {
+  assert.deepEqual(mealMacroRatios({ protein_g: 0, carbs_g: 20, fats_g: 0 }), { protein: 0, carbs: 100, fat: 0 });
+  assert.deepEqual(mealMacroRatios({ protein_g: 1, carbs_g: 1, fats_g: 0 }), { protein: 50, carbs: 50, fat: 0 });
+  assert.equal(mealMacroRatios({ protein_g: 0, carbs_g: 0, fats_g: 0 }), null);
+  assert.equal(mealMacroRatios({ protein_g: 0, carbs_g: 10 }), null);
+  assert.equal(mealMacroRatios({ protein_g: 1, carbs_g: 10, fats_g: null }), null);
 });
 
 test("cooking quantities use the shopping-list conversion rules", () => {

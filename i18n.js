@@ -68,6 +68,13 @@ export function dayShort(day) {
 }
 
 const MR_STRINGS = {
+  "e.g. palak or dahi": "उदा. पालक किंवा दही",
+  "Show all staples": "सर्व नेहमीचे पदार्थ पाहा",
+  "Show fewer staples": "कमी पदार्थ दाखवा",
+  "See recipe matches": "जुळणाऱ्या पाककृती पाहा",
+  "Meal updated.": "जेवण बदलले.",
+  "We couldn’t build a meal plan. Please try again.": "आहार योजना तयार करता आली नाही. पुन्हा प्रयत्न करा.",
+  "Keep your allergies on the profile. Try a different diet preference if it fits your needs, or choose another meal.": "प्रोफाइलवरील अ‍ॅलर्जीची माहिती तशीच ठेवा. योग्य असल्यास दुसरा आहार प्रकार निवडा किंवा दुसरे जेवण निवडा.",
   "Cook with what you have.": "घरच्या साहित्याने स्वयंपाक करा.",
   "Plan the rest of your week.": "आठवड्याच्या जेवणाचे नियोजन करा.",
   "Find recipes for your Indian kitchen and turn a weekly meal plan into a grocery list.": "भारतीय घरांसाठी पाककृती शोधा आणि साप्ताहिक आहार योजनेतून किराणा यादी तयार करा.",
@@ -461,9 +468,9 @@ const MR_STRINGS = {
   "Male": "पुरुष",
   "Female": "स्त्री",
   "Activity level": "शारीरिक हालचालींचे प्रमाण",
-  "Low — mostly seated": "कमी — बैठे काम / कमी हालचाल",
-  "Moderate — 3–4 workouts": "मध्यम — आठवड्यातून ३–४ दिवस व्यायाम",
-  "High — daily training": "जास्त — दररोज नियमित व्यायाम",
+  "Low — mostly seated": "कमी · बहुतेक बैठे काम",
+  "Moderate — 3–4 workouts": "मध्यम · ३–४ सत्रे/आठवडा",
+  "High — daily training": "जास्त · रोज व्यायाम",
   "Height (cm)": "उंची (सेंमी)",
   "Use imperial": "इंच/फूट वापरा",
   "Use metric": "सेंमी/किलो वापरा",
