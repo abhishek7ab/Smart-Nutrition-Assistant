@@ -26,6 +26,7 @@
 @import "./cooking-mode.css";
 @import "./fridge-print.css";
 @import "./pantry-matcher.css";
+@import "./thali-builder.css";
 
 /* Responsive & Print */
 @import "./responsive.css";

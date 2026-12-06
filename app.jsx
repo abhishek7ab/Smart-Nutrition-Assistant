@@ -34,6 +34,7 @@ import {
 } from "./src/components/LandingSections.jsx";
 import { CalorieTracker } from "./src/components/CalorieTracker.jsx";
 import { PantryMatcher } from "./src/components/PantryMatcher.jsx";
+import { ThaliBuilder } from "./src/components/ThaliBuilder.jsx";
 
 const API_BASE = resolveApiOrigin(import.meta.env.VITE_API_BASE_URL, import.meta.env.DEV);
 
@@ -489,7 +490,8 @@ function App() {
               <li><button type="button" className="nav-link" onClick={() => { const el = document.getElementById("protocol-engine"); if (el) el.scrollIntoView({ behavior: "smooth" }); }}>{t("Meal plans")}</button></li>
               <li><button type="button" className="nav-link" onClick={() => { const el = document.getElementById("macro-matrix"); if (el) el.scrollIntoView({ behavior: "smooth" }); }}>{t("Recipes")}</button></li>
               <li><button type="button" className="nav-link" onClick={() => { const el = document.getElementById("pantry-matcher"); if (el) el.scrollIntoView({ behavior: "smooth" }); }}>{t("Pantry matcher")}</button></li>
-              <li><button type="button" className="nav-link" onClick={() => { const el = document.getElementById("how-it-works"); if (el) el.scrollIntoView({ behavior: "smooth" }); }}>{t("How it works")}</button></li>
+              <li><button type="button" className="nav-link" onClick={() => handleNavigateSection("thali-builder")}>{t("Thali builder")}</button></li>
+              <li><button type="button" className="nav-link" onClick={() => handleNavigateSection("how-it-works")}>{t("How it works")}</button></li>
             </ul>
 
             <div className="nav-action-matrix">
@@ -545,6 +547,7 @@ function App() {
               { label: t("Meal plans"), id: "protocol-engine" },
               { label: t("Recipes"), id: "macro-matrix" },
               { label: t("Pantry matcher"), id: "pantry-matcher" },
+              { label: t("Thali builder"), id: "thali-builder" },
               { label: t("How it works"), id: "how-it-works" },
               { label: t("Create my plan"), id: "protocol-engine" },
             ].map(({ label, id }) => (
@@ -991,6 +994,8 @@ function App() {
           )}
           </div>
         </section>
+
+        <ThaliBuilder />
 
         <PantryMatcher
           diet={form.diet}

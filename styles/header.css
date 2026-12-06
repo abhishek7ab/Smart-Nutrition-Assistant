@@ -220,7 +220,7 @@
 }
 
 .mobile-nav-dropdown.open { display: block; }
-@media (min-width: 861px) {
+@media (min-width: 1101px) {
   .mobile-nav-dropdown.open { display: none; }
 }
 
@@ -243,7 +243,7 @@
   color: var(--accent-green-dark);
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1100px) {
   .nav-links-list { display: none; }
   .nav-hamburger { display: flex; }
   .nav-action-matrix > .theme-toggle-btn,
