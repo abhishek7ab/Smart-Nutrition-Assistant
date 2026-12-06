@@ -995,7 +995,7 @@ function App() {
           </div>
         </section>
 
-        <ThaliBuilder />
+        <ThaliBuilder diet={form.diet} allergies={form.allergies} />
 
         <PantryMatcher
           diet={form.diet}

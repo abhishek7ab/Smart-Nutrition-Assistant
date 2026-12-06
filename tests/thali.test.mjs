@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { THALI_GROUPS, THALI_STARTER, getThali } from "../src/thali.mjs";
+import { THALI_GROUPS, THALI_PRESETS, THALI_STARTER, getThali } from "../src/thali.mjs";
 
 test("the starter has one dish per group and totals match the selected dishes", () => {
   const { dishes, totals } = getThali(THALI_STARTER);
@@ -24,12 +24,16 @@ test("empty or invalid selections do not count toward a thali", () => {
   });
 });
 
-test("all catalog servings are labelled with quantities and finite nonnegative nutrition", () => {
+test("all catalog servings and presets are valid with rich variety per group", () => {
   for (const group of THALI_GROUPS) {
-    assert.ok(group.dishes.length >= 2);
+    assert.ok(group.dishes.length >= 5, `${group.id} should offer at least 5 options`);
     for (const dish of group.dishes) {
       assert.match(dish.portion, /\d/);
       assert.ok(Object.values(dish.nutrition).every(value => Number.isFinite(value) && value >= 0));
     }
+  }
+  for (const preset of THALI_PRESETS) {
+    const { dishes } = getThali(preset.selection);
+    assert.equal(dishes.length, 4, `${preset.id} preset should select 4 dishes`);
   }
 });

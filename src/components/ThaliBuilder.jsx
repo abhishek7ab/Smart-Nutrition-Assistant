@@ -1,8 +1,8 @@
 import { useId, useState } from "react";
 import { t } from "../../i18n.js";
-import { getThali, THALI_GROUPS, THALI_SOURCE, THALI_STARTER } from "../thali.mjs";
+import { getThali, THALI_GROUPS, THALI_PRESETS, THALI_SOURCE, THALI_STARTER } from "../thali.mjs";
 
-export function ThaliBuilder() {
+export function ThaliBuilder({ diet = "", allergies = "" }) {
   const inputPrefix = useId();
   const [selection, setSelection] = useState(THALI_STARTER);
   const { dishes, totals } = getThali(selection);
@@ -13,6 +13,21 @@ export function ThaliBuilder() {
     [t("Fat"), totals.fat],
   ];
 
+  const lowerDiet = (diet || "").toLowerCase();
+  const lowerAllergies = (Array.isArray(allergies) ? allergies.join(",") : String(allergies || "")).toLowerCase();
+  const allergenWarnings = dishes
+    .map((item) => item.allergen)
+    .filter((allergen) => {
+      if (!allergen) return false;
+      if (allergen === "Contains milk" && (lowerDiet.includes("vegan") || lowerAllergies.includes("milk") || lowerAllergies.includes("dairy"))) {
+        return true;
+      }
+      if (allergen === "Contains wheat" && (lowerAllergies.includes("wheat") || lowerAllergies.includes("gluten"))) {
+        return true;
+      }
+      return false;
+    });
+
   return (
     <section id="thali-builder" className="thali-builder" aria-labelledby="thali-title">
       <header className="thali-header">
@@ -20,17 +35,30 @@ export function ThaliBuilder() {
           <h2 id="thali-title">{t("Build your thali")}</h2>
           <p>{t("Start with a simple Indian plate. Swap any dish to see how the nutrition changes.")}</p>
         </div>
-        {!isStarter && (
-          <button type="button" className="thali-reset" onClick={() => setSelection(THALI_STARTER)}>
-            {t("Reset to starter")}
-          </button>
-        )}
+        <div className="thali-header-controls">
+          <div className="thali-presets" role="group" aria-label={t("Quick thali presets")}>
+            {THALI_PRESETS.map((preset) => {
+              const active = THALI_GROUPS.every(({ id }) => selection[id] === preset.selection[id]);
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`thali-preset-btn ${active ? "active" : ""}`}
+                  aria-pressed={active}
+                  onClick={() => setSelection(preset.selection)}
+                >
+                  {t(preset.label)}
+                </button>
+              );
+            })}
+          </div>
+          {!isStarter && (
+            <button type="button" className="thali-reset" onClick={() => setSelection(THALI_STARTER)}>
+              {t("Reset to starter")}
+            </button>
+          )}
+        </div>
       </header>
-
-      <div className="thali-mobile-total" aria-hidden="true">
-        <span>{t("Estimated per plate")}</span>
-        <strong>{Math.round(totals.calories)} {t("kcal")}</strong>
-      </div>
 
       <div className="thali-workspace">
         <div className="thali-dish-grid">
@@ -83,6 +111,13 @@ export function ThaliBuilder() {
               ))}
             </dl>
           </div>
+          {allergenWarnings.length > 0 && (
+            <p className="thali-diet-note" role="status">
+              {t("Note: selected dishes conflict with your active diet or exclusions ({items}).", {
+                items: [...new Set(allergenWarnings)].map((item) => t(item)).join(", "),
+              })}
+            </p>
+          )}
           <ul className="thali-breakdown" aria-label={t("Selected dishes")}>
             {dishes.map((dish) => (
               <li key={dish.id}>
@@ -96,7 +131,7 @@ export function ThaliBuilder() {
       <details className="thali-source">
         <summary>{t("How we estimate nutrition")}</summary>
         <p>{t("Estimates use the listed ingredient weights and oil. Water, salt, and seasonings are not counted. The nutrition in your own recipe can vary.")}</p>
-        <a href={THALI_SOURCE} target="_blank" rel="noreferrer">{t("Indian Food Composition Tables · ICMR–NIN")}</a>
+        <p><a href={THALI_SOURCE} target="_blank" rel="noreferrer">{t("Indian Food Composition Tables · ICMR–NIN")}</a></p>
       </details>
     </section>
   );
