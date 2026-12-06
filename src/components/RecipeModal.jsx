@@ -20,11 +20,11 @@ export function RecipeModal({ meal, onClose, onStartCooking }) {
         <div className="recipe-meta-row">
           <div className="meta-item">
             <span className="meta-label">{t("Prep time")}</span>
-            <strong>{meal.prep_time || "10 mins"}</strong>
+            <strong>{t(meal.prep_time || "10 mins")}</strong>
           </div>
           <div className="meta-item">
             <span className="meta-label">{t("Cook time")}</span>
-            <strong>{meal.cook_time || "15 mins"}</strong>
+            <strong>{t(meal.cook_time || "15 mins")}</strong>
           </div>
           <div className="meta-item">
             <span className="meta-label">{t("Calories")}</span>

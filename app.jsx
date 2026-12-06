@@ -433,7 +433,7 @@ function App() {
     if (newMeal && !newMeal.error) {
       setMealPlan((previous) => previous?.browserId !== planId || !previous ? previous :
         updatePlanMeals(previous, dayName, (meals) => meals.map((meal, index) => index === idx ? newMeal : meal)));
-      setStatusMessage(t("Meal swapped: {name}", { name: newMeal.name }));
+      setStatusMessage(t("Meal swapped: {name}", { name: t(newMeal.name) }));
     } else {
       setStatusMessage(t("No matching replacement meal was found."));
     }

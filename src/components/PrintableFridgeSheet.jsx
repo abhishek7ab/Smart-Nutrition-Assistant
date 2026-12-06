@@ -97,20 +97,20 @@ export function PrintableFridgeSheet({ plan, profile, onClose }) {
                       <tr key={dayName}>
                         <td className="fridge-day-name">{t(dayName)}</td>
                         <td className="fridge-meal-cell">
-                          <strong>{b.name || "—"}</strong>
-                          <span>{b.approx_calories ? `${b.approx_calories} kcal` : ""}</span>
+                          <strong>{b.name ? t(b.name) : "—"}</strong>
+                          <span>{b.approx_calories ? `${b.approx_calories} ${t("kcal")}` : ""}</span>
                         </td>
                         <td className="fridge-meal-cell">
-                          <strong>{l.name || "—"}</strong>
-                          <span>{l.approx_calories ? `${l.approx_calories} kcal` : ""}</span>
+                          <strong>{l.name ? t(l.name) : "—"}</strong>
+                          <span>{l.approx_calories ? `${l.approx_calories} ${t("kcal")}` : ""}</span>
                         </td>
                         <td className="fridge-meal-cell">
-                          <strong>{d.name || "—"}</strong>
-                          <span>{d.approx_calories ? `${d.approx_calories} kcal` : ""}</span>
+                          <strong>{d.name ? t(d.name) : "—"}</strong>
+                          <span>{d.approx_calories ? `${d.approx_calories} ${t("kcal")}` : ""}</span>
                         </td>
                         <td className="fridge-meal-cell">
-                          <strong>{s.name || "—"}</strong>
-                          <span>{s.approx_calories ? `${s.approx_calories} kcal` : ""}</span>
+                          <strong>{s.name ? t(s.name) : "—"}</strong>
+                          <span>{s.approx_calories ? `${s.approx_calories} ${t("kcal")}` : ""}</span>
                         </td>
                       </tr>
                     );
@@ -120,8 +120,8 @@ export function PrintableFridgeSheet({ plan, profile, onClose }) {
                     <td className="fridge-day-name">{t(plan.day || "Today")}</td>
                     {(plan.meals || []).map((m, idx) => (
                       <td key={idx} className="fridge-meal-cell">
-                        <strong>{m.name}</strong>
-                        <span>{m.approx_calories} kcal</span>
+                        <strong>{t(m.name)}</strong>
+                        <span>{m.approx_calories} {t("kcal")}</span>
                       </td>
                     ))}
                   </tr>
@@ -139,12 +139,12 @@ export function PrintableFridgeSheet({ plan, profile, onClose }) {
             {Object.keys(grocery).length > 0 ? (
               Object.entries(grocery).map(([catName, items]) => (
                 <div key={catName} className="fridge-grocery-category">
-                  <h4 className="fridge-grocery-cat-name">{catName} ({items.length})</h4>
+                  <h4 className="fridge-grocery-cat-name">{t(catName)} ({items.length})</h4>
                   <ul className="fridge-checklist">
                     {items.map((item) => (
                       <li key={item.key} className="fridge-check-row">
                         <span className="fridge-box" />
-                        <span>{item.text}</span>
+                        <span>{t(item.text)}</span>
                       </li>
                     ))}
                   </ul>

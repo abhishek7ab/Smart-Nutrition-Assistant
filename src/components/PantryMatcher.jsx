@@ -364,7 +364,7 @@ export function PantryMatcher({ diet, allergies, onOpenRecipe, onStartCooking })
                             <span><strong>{meal.approx_calories}</strong> {t("kcal")}</span>
                             <span><strong>{meal.macros?.protein_g || 0}g</strong> {t("Protein")}</span>
                             <span><strong>{meal.macros?.carbs_g || 0}g</strong> {t("Carbs")}</span>
-                            {meal.cook_time && <span>{meal.cook_time}</span>}
+                            {meal.cook_time && <span>{t(meal.cook_time)}</span>}
                           </div>
                           <div className="pantry-readiness">
                             <div className="pantry-match-badge">

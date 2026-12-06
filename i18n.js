@@ -2,6 +2,8 @@
 // t(key) returns the English key unchanged in English mode, so any string
 // missing from the dictionary degrades gracefully instead of breaking.
 
+import { MR_CATALOG_MEALS, MR_CATALOG_INGREDIENTS } from "./i18n-catalog.mjs";
+
 let LANG = "en";
 
 export function getLang() {
@@ -12,9 +14,35 @@ export function setLang(lang) {
   LANG = lang === "mr" ? "mr" : "en";
 }
 
+function lookupMarathi(key) {
+  if (typeof key !== "string" || !key) return null;
+  if (MR_STRINGS[key]) return MR_STRINGS[key];
+  if (MR_CATALOG_MEALS[key]) return MR_CATALOG_MEALS[key];
+  if (MR_CATALOG_INGREDIENTS[key]) return MR_CATALOG_INGREDIENTS[key];
+
+  const slotMatch = key.match(/^(Breakfast|Lunch|Dinner|Snack):\s*(.+)$/i);
+  if (slotMatch) {
+    const slotTitle = slotMatch[1].charAt(0).toUpperCase() + slotMatch[1].slice(1).toLowerCase();
+    const rest = slotMatch[2];
+    const translatedSlot = MR_STRINGS[slotTitle] || slotTitle;
+    const translatedRest = MR_CATALOG_MEALS[rest] || MR_STRINGS[rest];
+    if (translatedRest) return `${translatedSlot}: ${translatedRest}`;
+  }
+
+  const timeMatch = key.match(/^(\d+)\s*mins?$/i);
+  if (timeMatch) {
+    return `${timeMatch[1]} मिनिटे`;
+  }
+
+  return null;
+}
+
 export function t(key, vars) {
   let out = key;
-  if (LANG === "mr" && MR_STRINGS[key]) out = MR_STRINGS[key];
+  if (LANG === "mr") {
+    const translated = lookupMarathi(key);
+    if (translated) out = translated;
+  }
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
       out = out.split(`{${k}}`).join(String(v));
@@ -378,15 +406,44 @@ const MR_STRINGS = {
   "Maintain weight": "वजन नियंत्रित ठेवणे",
   "Diet preference": "आहार पसंती",
   "Indian vegetarian": "भारतीय शाकाहारी",
+  "Jain vegetarian (no onion, garlic, roots)": "जैन शाकाहारी (कांदा, लसूण व कंदमुळे विरहित)",
+  "Vrat / Fasting friendly (Navratri/Ekadashi)": "उपवास विशेष (नवरात्री / एकादशी)",
   "Indian vegan (dairy-free)": "भारतीय व्हिगन (दुग्धविरहित वनस्पती-आधारित)",
   "Eggetarian": "अंडाहारी (Eggetarian)",
   "Indian non-vegetarian": "भारतीय मांसाहारी",
   "Balanced (vegetarian and non-vegetarian)": "संतुलित (शाकाहारी व मांसाहारी)",
+  "Jain Vegetarian": "जैन शाकाहारी",
+  "Vrat / Fasting": "उपवास विशेष",
   "indian vegetarian": "भारतीय शाकाहारी",
+  "jain vegetarian": "जैन शाकाहारी",
+  "vrat fasting": "उपवास विशेष",
   "indian vegan": "भारतीय व्हिगन (दुग्धविरहित)",
   "indian eggetarian": "भारतीय अंडाहारी",
   "indian non-vegetarian": "भारतीय मांसाहारी",
   "balanced": "संतुलित",
+  "Regional Indian Cuisine": "प्रादेशिक भारतीय खाद्यसंस्कृती",
+  "All Regional & Pan-Indian Cuisines": "सर्व प्रादेशिक व भारतीय पदार्थ",
+  "North Indian (Roti, Dal, Paneer, Rajma)": "उत्तर भारतीय (पोळी, डाळ, पनीर, राजमा)",
+  "South Indian (Idli, Dosa, Sambar, Ragi)": "दक्षिण भारतीय (इडली, डोसा, सांबार, नाचणी)",
+  "West Indian (Bhakri, Thepla, Dhokla, Usal)": "पश्चिम भारतीय (भाकरी, थेपला, ढोकळा, उसळ)",
+  "East Indian (Rice, Rohu Fish, Posto, Dalma)": "पूर्व भारतीय (भात, रोहू मासे, पोस्तो, डालमा)",
+  "Budget / Ingredient Style": "बजेट / साहित्याची शैली",
+  "Desi Staples / Pocket-friendly (Sattu, Chana, Millets)": "देसी व किफायतशीर (सत्तू, चणे, मिलेट्स)",
+  "Moderate (Fresh Daily Produce & Paneer)": "मध्यम (ताज्या भाज्या व पनीर)",
+  "Premium (Seeds, Nuts, Organic Produce)": "प्रीमियम (बिया, सुकामेवा व सेंद्रिय पदार्थ)",
+  "Health Focus & Conditions (ICMR Targeted)": "आरोग्य स्थिती व विशेष लक्ष्य (ICMR)",
+  "Diabetes / Pre-diabetes (Low GI)": "मधुमेह / प्री-डायबिटीज (कमी GI)",
+  "PCOS / Hormonal Balance": "PCOS / हार्मोनल संतुलन",
+  "Hypertension (Low Sodium)": "उच्च रक्तदाब (कमी मीठ)",
+  "Thyroid Support": "थायरॉईड संतुलन",
+  "Fatty Liver Care": "फॅटी लिव्हर काळजी",
+  "Healthy (ICMR Asian-Indian)": "निरोगी (ICMR भारतीय मानक)",
+  "Overweight (Increased Risk)": "जास्त वजन (वाढीव धोका)",
+  "Obese (High Risk)": "लठ्ठपणा (उच्च धोका)",
+  "<18.5 Under": "<१८.५ कमी",
+  "18.5–22.9 Healthy (ICMR)": "१८.५–२२.९ निरोगी (ICMR)",
+  "23–24.9 Over": "२३–२४.९ जास्त",
+  "25+ Obese": "२५+ लठ्ठपणा",
   "Allergies and exclusions": "ॲलर्जी व वर्ज्य पदार्थ",
   "e.g. milk, peanuts, shellfish": "उदा. दूध, शेंगदाणे, सीफूड/झिंगे (shellfish)",
   "Separate multiple items with commas.": "एकापेक्षा जास्त पदार्थ असल्यास स्वल्पविरामाने (,) वेगळे करा.",

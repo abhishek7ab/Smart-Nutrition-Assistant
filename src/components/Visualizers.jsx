@@ -236,7 +236,7 @@ export function MacroDonutChart({ protein_g, carbs_g, fats_g, target_calories, m
                   style={{ background: mealColors[i % mealColors.length] }}
                 />
                 <span>
-                  {(m.name || "").replace(/^(breakfast|lunch|dinner|snack)[:\s-]*/i, "").slice(0, 16)} ({m.approx_calories} {t("kcal")})
+                  {t((m.name || "").replace(/^(breakfast|lunch|dinner|snack)[:\s-]*/i, "")).slice(0, 20)} ({m.approx_calories} {t("kcal")})
                 </span>
               </div>
             ))}

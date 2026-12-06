@@ -202,8 +202,8 @@ export function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, onStartCoo
                           {meal.serving_multiplier && (
                             <span className="meal-tag">{t("{n}× base portion", { n: Number(meal.serving_multiplier.toFixed(2)) })}</span>
                           )}
-                          <span className="meal-tag">{meal.prep_time || "10 mins"} {t("prep")}</span>
-                          <span className="meal-tag">{meal.cook_time || "15 mins"} {t("cook")}</span>
+                          <span className="meal-tag">{t(meal.prep_time || "10 mins")} {t("prep")}</span>
+                          <span className="meal-tag">{t(meal.cook_time || "15 mins")} {t("cook")}</span>
                           <span className="meal-tag difficulty">{t(meal.difficulty || "Easy")}</span>
                           {mP >= 28 && (
                             <span className="meal-highlight-badge badge-high-protein">
@@ -384,7 +384,7 @@ export function MealPlanDisplay({ plan, onSwapMeal, onAdjustPortions, onStartCoo
                         <li key={item.key} className={isChecked ? "checked" : ""}>
                           <label className="flex gap-2">
                             <input type="checkbox" checked={isChecked} onChange={() => toggleCheck(item.key)} />
-                            <span>{item.text}</span>
+                            <span>{t(item.text)}</span>
                           </label>
                         </li>
                       );
