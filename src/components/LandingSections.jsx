@@ -50,7 +50,13 @@ export function HeroSection({ onFindMeal, onPlanWeek, onViewSaved }) {
 
         <div className="hero-visual-wrapper">
           <div className="hero-photo-container">
-            <img src="./assets/home-thali.jpg" alt="" width="1254" height="1254" fetchpriority="high" />
+            <img
+              src="./assets/home-thali.jpg"
+              alt={t("Balanced Indian home-cooked thali with dal, sabzi, rotis, rice, and fresh salad")}
+              width="1254"
+              height="1254"
+              fetchpriority="high"
+            />
           </div>
         </div>
       </div>

@@ -1,10 +1,12 @@
 import { useId, useState } from "react";
 import { t } from "../../i18n.js";
-import { getThali, THALI_GROUPS, THALI_PRESETS, THALI_SOURCE, THALI_STARTER } from "../thali.mjs";
+import { buildThaliMeal, getThali, THALI_GROUPS, THALI_PRESETS, THALI_SOURCE, THALI_STARTER } from "../thali.mjs";
 
-export function ThaliBuilder({ diet = "", allergies = "" }) {
+export function ThaliBuilder({ diet = "", allergies = "", mealPlan = null, selectedDay = "Monday", onApplyToPlan }) {
   const inputPrefix = useId();
   const [selection, setSelection] = useState(THALI_STARTER);
+  const [targetSlot, setTargetSlot] = useState("Lunch");
+  const [applyStatus, setApplyStatus] = useState("");
   const { dishes, totals } = getThali(selection);
   const isStarter = THALI_GROUPS.every(({ id }) => selection[id] === THALI_STARTER[id]);
   const macros = [
@@ -27,6 +29,22 @@ export function ThaliBuilder({ diet = "", allergies = "" }) {
       }
       return false;
     });
+
+  const activeDayPlan = mealPlan && !mealPlan.error
+    ? (mealPlan.is_weekly ? mealPlan.days?.[selectedDay] || Object.values(mealPlan.days || {})[0] : mealPlan)
+    : null;
+  const planTargetCal = activeDayPlan?.target_calories ?? mealPlan?.target_calories ?? 0;
+  const planTargetProtein = mealPlan?.target_macros?.protein_g ?? 0;
+  const calShare = planTargetCal > 0 ? Math.round((totals.calories / planTargetCal) * 100) : 0;
+  const proteinShare = planTargetProtein > 0 ? Math.round((totals.protein / planTargetProtein) * 100) : 0;
+
+  const handleApplyThali = () => {
+    const customMeal = buildThaliMeal(selection, targetSlot);
+    if (!customMeal || !onApplyToPlan) return;
+    onApplyToPlan(targetSlot, customMeal);
+    setApplyStatus(t("Applied this thali to {slot}.", { slot: t(targetSlot) }));
+    setTimeout(() => setApplyStatus(""), 3500);
+  };
 
   return (
     <section id="thali-builder" className="thali-builder" aria-labelledby="thali-title">
@@ -59,11 +77,6 @@ export function ThaliBuilder({ diet = "", allergies = "" }) {
           )}
         </div>
       </header>
-
-      <div className="thali-mobile-total" aria-hidden="true">
-        <span>{t("Estimated per plate")}</span>
-        <strong>{Math.round(totals.calories)} {t("kcal")}</strong>
-      </div>
 
       <div className="thali-workspace">
         <div className="thali-dish-grid">
@@ -116,6 +129,14 @@ export function ThaliBuilder({ diet = "", allergies = "" }) {
               ))}
             </dl>
           </div>
+          {planTargetCal > 0 && (
+            <div className="thali-target-fit">
+              <span>{t("{pct}% of {cal} kcal daily target", { pct: calShare, cal: planTargetCal })}</span>
+              {planTargetProtein > 0 && (
+                <span>{t("{pct}% of {g}g protein goal", { pct: proteinShare, g: planTargetProtein })}</span>
+              )}
+            </div>
+          )}
           {allergenWarnings.length > 0 && (
             <p className="thali-diet-note" role="status">
               {t("Note: selected dishes conflict with your active diet or exclusions ({items}).", {
@@ -131,6 +152,27 @@ export function ThaliBuilder({ diet = "", allergies = "" }) {
               </li>
             ))}
           </ul>
+          {activeDayPlan && onApplyToPlan ? (
+            <div className="thali-apply-box">
+              <div className="thali-apply-row">
+                <select
+                  aria-label={t("Meal slot")}
+                  className="thali-slot-select"
+                  value={targetSlot}
+                  onChange={(e) => setTargetSlot(e.target.value)}
+                >
+                  <option value="Lunch">{t("Lunch")}</option>
+                  <option value="Dinner">{t("Dinner")}</option>
+                </select>
+                <button type="button" className="thali-apply-btn" onClick={handleApplyThali}>
+                  {t("Use in my plan")}
+                </button>
+              </div>
+              {applyStatus && <p className="thali-apply-status" role="status">{applyStatus}</p>}
+            </div>
+          ) : (
+            <p className="thali-plan-hint">{t("Generate a plan above to compare against your calorie target or swap this thali into Lunch/Dinner.")}</p>
+          )}
         </aside>
       </div>
       <details className="thali-source">

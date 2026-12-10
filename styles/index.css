@@ -27,6 +27,7 @@
 @import "./fridge-print.css";
 @import "./pantry-matcher.css";
 @import "./thali-builder.css";
+@import "./nutrition-assistant.css";
 
 /* Responsive & Print */
 @import "./responsive.css";

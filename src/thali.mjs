@@ -97,3 +97,25 @@ export function getThali(selection) {
   ]));
   return { dishes, totals };
 }
+
+export function buildThaliMeal(selection, slot = "Lunch") {
+  const { dishes, totals } = getThali(selection);
+  if (dishes.length === 0) return null;
+  const label = slot === "Dinner" ? "Dinner" : "Lunch";
+  const summary = dishes.map((dishItem) => dishItem.name).join(", ");
+  return {
+    name: `${label}: Custom Indian Thali (${summary})`,
+    ingredients: dishes.map((dishItem) => `${dishItem.name} (${dishItem.portion})`),
+    approx_calories: Math.round(totals.calories),
+    macros: {
+      protein_g: Math.round(totals.protein),
+      carbs_g: Math.round(totals.carbs),
+      fats_g: Math.round(totals.fat),
+    },
+    reason: "Custom ICMR-NIN Indian thali built from your selected dishes.",
+    prep_time: "15 mins",
+    cook_time: "25 mins",
+    difficulty: "Easy",
+    instructions: dishes.map((dishItem) => `Prepare ${dishItem.name}: ${dishItem.portion}`),
+  };
+}

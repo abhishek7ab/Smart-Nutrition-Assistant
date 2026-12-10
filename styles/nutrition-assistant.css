@@ -1,0 +1,136 @@
+/* Nutrition Q&A Assistant Card */
+.nutrition-qa-card {
+  margin-top: 24px;
+  padding: clamp(16px, 2.5vw, 26px);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-xl);
+  background: var(--card-bg);
+}
+
+.nutrition-qa-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.nutrition-qa-title-wrap h3 {
+  font-size: 1.1rem;
+  color: var(--text-main);
+}
+
+.nutrition-qa-title-wrap p {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.nutrition-qa-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.nutrition-qa-chip {
+  padding: 6px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-full);
+  background: var(--bg-secondary);
+  color: var(--text-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--transition), background-color var(--transition);
+}
+
+.nutrition-qa-chip:hover:not(:disabled) {
+  border-color: var(--accent-green);
+  background: var(--accent-green-light);
+  color: var(--text-main);
+}
+
+.nutrition-qa-thread {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.nutrition-qa-msg {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--card-border);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.nutrition-qa-msg.user {
+  background: var(--bg-secondary);
+}
+
+.nutrition-qa-msg.assistant {
+  background: var(--accent-green-light);
+  border-color: var(--accent-green-mid);
+}
+
+.nutrition-qa-role {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+.nutrition-qa-msg p {
+  white-space: pre-line;
+  color: var(--text-main);
+}
+
+.nutrition-qa-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.nutrition-qa-input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  background: var(--input-bg);
+  color: var(--text-main);
+  font-size: 0.92rem;
+}
+
+.nutrition-qa-submit {
+  min-height: 42px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent-green);
+  color: #ffffff;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nutrition-qa-submit:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.nutrition-qa-submit:not(:disabled):hover {
+  background: var(--accent-green-dark);
+}
+
+@media (max-width: 560px) {
+  .nutrition-qa-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

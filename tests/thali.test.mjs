@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { THALI_GROUPS, THALI_PRESETS, THALI_STARTER, getThali } from "../src/thali.mjs";
+import { THALI_GROUPS, THALI_PRESETS, THALI_STARTER, buildThaliMeal, getThali } from "../src/thali.mjs";
 
 test("the starter has one dish per group and totals match the selected dishes", () => {
   const { dishes, totals } = getThali(THALI_STARTER);
@@ -36,4 +36,13 @@ test("all catalog servings and presets are valid with rich variety per group", (
     const { dishes } = getThali(preset.selection);
     assert.equal(dishes.length, 4, `${preset.id} preset should select 4 dishes`);
   }
+});
+
+test("buildThaliMeal converts a thali selection into a meal plan item", () => {
+  const meal = buildThaliMeal(THALI_STARTER, "Dinner");
+  assert.ok(meal.name.startsWith("Dinner: Custom Indian Thali"));
+  assert.equal(meal.ingredients.length, 4);
+  assert.ok(meal.approx_calories > 0);
+  assert.ok(meal.macros.protein_g > 0);
+  assert.equal(buildThaliMeal({}), null);
 });

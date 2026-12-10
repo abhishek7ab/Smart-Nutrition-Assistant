@@ -18,7 +18,9 @@ import {
 } from "./nutritionEngineClient.js";
 import { Icon } from "./src/components/Icon.jsx";
 import { PlannerDialog } from "./src/components/PlannerDialog.jsx";
-import { BmiGaugeVisualizer } from "./src/components/Visualizers.jsx";
+import { Header } from "./src/components/Header.jsx";
+import { SavedPlansDrawer } from "./src/components/SavedPlansDrawer.jsx";
+import { ProfileForm } from "./src/components/ProfileForm.jsx";
 import { WaterTracker } from "./src/components/WaterTracker.jsx";
 import { KitchenCookingMode } from "./src/components/KitchenCookingMode.jsx";
 import { PrintableFridgeSheet } from "./src/components/PrintableFridgeSheet.jsx";
@@ -35,8 +37,11 @@ import {
 import { CalorieTracker } from "./src/components/CalorieTracker.jsx";
 import { PantryMatcher } from "./src/components/PantryMatcher.jsx";
 import { ThaliBuilder } from "./src/components/ThaliBuilder.jsx";
+import { NutritionAssistant } from "./src/components/NutritionAssistant.jsx";
 
 const API_BASE = resolveApiOrigin(import.meta.env.VITE_API_BASE_URL, import.meta.env.DEV);
+const ACTIVE_PLAN_KEY = "smart_nutrition_active_plan_id";
+const EATEN_MEALS_KEY = "smart_nutrition_eaten_v1";
 
 function requestPlanApi(path, options) {
   if (!API_BASE) return Promise.resolve(null);
@@ -57,6 +62,25 @@ function loadBrowserHistory() {
       .map((plan) => ({ ...plan, browserId: plan.browserId || createBrowserPlanId() })) : [];
   } catch {
     return [];
+  }
+}
+
+function loadActivePlan(historyList) {
+  try {
+    const activeId = localStorage.getItem(ACTIVE_PLAN_KEY);
+    if (!activeId) return null;
+    return historyList.find((plan) => plan.browserId === activeId) || null;
+  } catch {
+    return null;
+  }
+}
+
+function loadEatenStore() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(EATEN_MEALS_KEY) || "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
   }
 }
 
@@ -86,12 +110,11 @@ function App() {
   };
 
   const [form, setForm] = useState(emptyForm);
-
-  const [mealPlan, setMealPlan] = useState(null);
+  const [history, setHistory] = useState(loadBrowserHistory);
+  const [mealPlan, setMealPlan] = useState(() => loadActivePlan(history));
   const [planProfile, setPlanProfile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [generatingType, setGeneratingType] = useState("1day");
-  const [history, setHistory] = useState(loadBrowserHistory);
   const [showHistory, setShowHistory] = useState(false);
   const [historyAction, setHistoryAction] = useState(null);
   const [lang, setLangState] = useState(() => {
@@ -111,11 +134,23 @@ function App() {
   const [navOpen, setNavOpen] = useState(false);
   const mobileNavButton = useRef(null);
   const [unitSystem, setUnitSystem] = useState("metric"); // "metric" | "imperial"
-  const [eatenMeals, setEatenMeals] = useState({}); // { "mealName": true }
+  const [eatenStore, setEatenStore] = useState(loadEatenStore);
   const [cookingMeal, setCookingMeal] = useState(null);
   const [showFridgeSheet, setShowFridgeSheet] = useState(false);
-  const [selectedDay, setSelectedDay] = useState("Monday");
+  const [selectedDay, setSelectedDay] = useState(() => Object.keys(mealPlan?.days || {})[0] || "Monday");
   const [legalModal, setLegalModal] = useState(null);
+
+  const activePlanId = mealPlan?.browserId || "";
+  const eatenMeals = activePlanId ? (eatenStore[activePlanId] || {}) : {};
+
+  const setEatenMealsForActivePlan = (updater) => {
+    if (!activePlanId) return;
+    setEatenStore((prev) => {
+      const currentForPlan = prev[activePlanId] || {};
+      const nextForPlan = typeof updater === "function" ? updater(currentForPlan) : updater;
+      return { ...prev, [activePlanId]: nextForPlan };
+    });
+  };
 
   const [theme, setTheme] = useState(() => {
     try {
@@ -154,6 +189,22 @@ function App() {
 
   const toggleLang = () => setLangState((p) => (p === "en" ? "mr" : "en"));
 
+  useEffect(() => {
+    try {
+      if (mealPlan?.browserId) {
+        localStorage.setItem(ACTIVE_PLAN_KEY, mealPlan.browserId);
+      } else {
+        localStorage.removeItem(ACTIVE_PLAN_KEY);
+      }
+    } catch {}
+  }, [mealPlan]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(EATEN_MEALS_KEY, JSON.stringify(eatenStore));
+    } catch {}
+  }, [eatenStore]);
+
   const handleSelectArchetype = (arch) => {
     setSelectedArchetype(arch.id);
     setForm((prev) => ({
@@ -161,7 +212,9 @@ function App() {
       diet: arch.dietVal,
       goal: arch.goalVal,
     }));
-    setStatusMessage("Calibrated to {name} ({split}). Ready to generate plan.", () => ({ name: t(arch.name), split: arch.macroSplit }));
+    setStatusMessage("Calibrated to {name} ({split}). Ready to generate plan.", () => ({
+      name: t(arch.name), split: arch.macroSplit,
+    }));
     const el = document.getElementById("protocol-engine");
     if (el) {
       el.scrollIntoView({ behavior: "smooth" });
@@ -296,7 +349,6 @@ function App() {
     let category = "Healthy Weight (ICMR)";
     let catColor = "#10b981"; // emerald
 
-    // ICMR-NIN Asian-Indian BMI Classification (Thin-fat Indian phenotype)
     if (bmi < 18.5) {
       category = "Underweight";
       catColor = "#fbbf24";
@@ -367,7 +419,6 @@ function App() {
 
     let result = null;
 
-    // 1. Try fetching from FastAPI backend server
     try {
       const endpoint = type === "7day" ? "/generate_weekly_plan" : "/generate_plan";
       const res = await requestPlanApi(endpoint, {
@@ -383,7 +434,6 @@ function App() {
       console.log("Backend offline or inaccessible, using built-in client engine:", e);
     }
 
-    // 2. Seamless Client-Side Fallback Engine if backend unavailable
     if (!result || result.error) {
       try {
         result = type === "7day" ? generateClientWeeklyPlan(payload) : generateClientSingleDayPlan(payload);
@@ -395,7 +445,6 @@ function App() {
     if (result && !result.error) {
       setMealPlan({ ...result, browserId: createBrowserPlanId(), swapPreferences: browserSwapPreferences(payload) });
       setPlanProfile(payload);
-      setEatenMeals({}); // Reset tracker for new plan
       setSelectedDay(Object.keys(result.days || {})[0] || "Monday");
       setStatusMessage(type === "7day" ? "Your 7-day nutrition plan is ready." : "Your personalized daily nutrition plan is ready.");
       setTimeout(() => {
@@ -415,7 +464,6 @@ function App() {
 
     let newMeal = null;
 
-    // Try backend swap
     if (planProfile) {
       try {
         const res = await requestPlanApi("/swap_meal", {
@@ -429,7 +477,6 @@ function App() {
       }
     }
 
-    // Client fallback swap
     if (!newMeal || newMeal.error) {
       newMeal = generateClientMealSwap(preferences, idx, mealName);
     }
@@ -446,6 +493,31 @@ function App() {
     setMealPlan((previous) => previous ? updatePlanMeals(previous, dayName, adjustPortions) : previous);
   };
 
+  const handleApplyThaliToPlan = (slot, thaliMeal) => {
+    if (!mealPlan || !thaliMeal) return;
+    const targetIdx = slot === "Dinner" ? 2 : 1;
+    setMealPlan((previous) => previous ? updatePlanMeals(previous, selectedDay, (meals) => {
+      if (targetIdx < meals.length) {
+        return meals.map((meal, index) => (index === targetIdx ? thaliMeal : meal));
+      }
+      return [...meals, thaliMeal];
+    }) : previous);
+    setStatusMessage("Applied this thali to {slot}.", () => ({ slot: t(slot) }));
+  };
+
+  const handleRestorePlan = (savedPlan, title) => {
+    setMealPlan(savedPlan);
+    setPlanProfile(null);
+    setSelectedDay(Object.keys(savedPlan.days || {})[0] || "Monday");
+    setShowHistory(false);
+    setStatusMessage("Restored saved plan for {user} ({date})", { user: title, date: savedPlan.date });
+    requestAnimationFrame(() => {
+      const results = document.getElementById("results-dashboard");
+      results?.focus({ preventScroll: true });
+      results?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
   const completeHistoryAction = (event) => {
     event.preventDefault();
     const { kind, planId, title } = historyAction;
@@ -457,10 +529,15 @@ function App() {
       setStatusMessage("Saved plan renamed.");
     } else {
       setHistory((plans) => plans.filter((plan) => plan.browserId !== planId));
+      setEatenStore((prev) => {
+        if (!prev[planId]) return prev;
+        const next = { ...prev };
+        delete next[planId];
+        return next;
+      });
       if (mealPlan?.browserId === planId) {
         setMealPlan(null);
         setPlanProfile(null);
-        setEatenMeals({});
       }
       setStatusMessage("Saved plan deleted.");
       requestAnimationFrame(() => document.getElementById("history-drawer-toggle")?.focus());
@@ -471,110 +548,19 @@ function App() {
   return (
     <div className={`app theme-${theme}`}>
       <div className="app-container">
-        <header className="global-header" onKeyDown={(event) => {
-          if (event.key === "Escape" && navOpen) closeMobileNav();
-        }}>
-          <div className="header-inner">
-            <button
-              className="brand-logo-group"
-              type="button"
-              aria-label="Smart Nutrition home"
-              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            >
-              <Icon.leaf className="brand-mark" />
-              <span className="brand-title">
-                Smart<span>Nutrition</span>
-              </span>
-            </button>
-
-            <ul className="nav-links-list">
-              <li><button type="button" className="nav-link" onClick={() => { const el = document.getElementById("methodology"); if (el) el.scrollIntoView({ behavior: "smooth" }); }}>{t("About")}</button></li>
-              <li><button type="button" className="nav-link" onClick={() => { const el = document.getElementById("protocol-engine"); if (el) el.scrollIntoView({ behavior: "smooth" }); }}>{t("Meal plans")}</button></li>
-              <li><button type="button" className="nav-link" onClick={() => { const el = document.getElementById("macro-matrix"); if (el) el.scrollIntoView({ behavior: "smooth" }); }}>{t("Recipes")}</button></li>
-              <li><button type="button" className="nav-link" onClick={() => { const el = document.getElementById("pantry-matcher"); if (el) el.scrollIntoView({ behavior: "smooth" }); }}>{t("Pantry matcher")}</button></li>
-              <li><button type="button" className="nav-link" onClick={() => handleNavigateSection("thali-builder")}>{t("Thali builder")}</button></li>
-              <li><button type="button" className="nav-link" onClick={() => handleNavigateSection("how-it-works")}>{t("How it works")}</button></li>
-            </ul>
-
-            <div className="nav-action-matrix">
-              <button
-                type="button"
-                className="theme-toggle-btn"
-                onClick={toggleTheme}
-                title={theme === "dark" ? "Switch to daylight mode" : "Switch to natural evening mode"}
-                aria-label="Toggle theme"
-              >
-                {theme === "dark" ? <Icon.sun className="theme-icon" /> : <Icon.moon className="theme-icon" />}
-                <span className="theme-toggle-text">{theme === "dark" ? t("Light") : t("Dark")}</span>
-              </button>
-
-              <div className="lang-switcher-pill" role="group" aria-label="Language selection">
-                <button
-                  type="button"
-                  className={`lang-btn ${lang === "en" ? "active" : ""}`}
-                  onClick={() => setLangState("en")}
-                  title="Switch to English"
-                >
-                  EN
-                </button>
-                <button
-                  type="button"
-                  className={`lang-btn ${lang === "mr" ? "active" : ""}`}
-                  onClick={() => setLangState("mr")}
-                  title="मराठी भाषेत वापरा"
-                >
-                  मराठी
-                </button>
-              </div>
-
-              <button type="button" className="btn-primary-blueprint" onClick={() => { const el = document.getElementById("protocol-engine"); if (el) el.scrollIntoView({ behavior: "smooth" }); }}>{t("Create my plan")}</button>
-
-              <button
-                className={`nav-hamburger ${navOpen ? "open" : ""}`}
-                type="button"
-                ref={mobileNavButton}
-                aria-label={t("Toggle navigation")}
-                aria-expanded={navOpen}
-                aria-controls="mobile-navigation"
-                onClick={() => setNavOpen((o) => !o)}
-              >
-                <span /><span /><span />
-              </button>
-            </div>
-          </div>
-
-          <nav id="mobile-navigation" className={`mobile-nav-dropdown ${navOpen ? "open" : ""}`} aria-label={t("Mobile navigation")}>
-            {[
-              { label: t("About"), id: "methodology" },
-              { label: t("Meal plans"), id: "protocol-engine" },
-              { label: t("Recipes"), id: "macro-matrix" },
-              { label: t("Pantry matcher"), id: "pantry-matcher" },
-              { label: t("Thali builder"), id: "thali-builder" },
-              { label: t("How it works"), id: "how-it-works" },
-              { label: t("Create my plan"), id: "protocol-engine" },
-            ].map(({ label, id }) => (
-              <button key={label} type="button" onClick={() => selectMobileSection(id)}>{label}</button>
-            ))}
-            <button
-              type="button"
-              onClick={() => {
-                toggleTheme();
-                closeMobileNav();
-              }}
-            >
-              {theme === "dark" ? t("☀️ Daylight mode") : t("🌙 Natural dark mode")}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                toggleLang();
-                closeMobileNav();
-              }}
-            >
-              {lang === "en" ? "🌐 मराठी" : "🌐 English"}
-            </button>
-          </nav>
-        </header>
+        <Header
+          theme={theme}
+          toggleTheme={toggleTheme}
+          lang={lang}
+          setLangState={setLangState}
+          toggleLang={toggleLang}
+          navOpen={navOpen}
+          setNavOpen={setNavOpen}
+          mobileNavButton={mobileNavButton}
+          closeMobileNav={closeMobileNav}
+          selectMobileSection={selectMobileSection}
+          onNavigateSection={handleNavigateSection}
+        />
 
         <HeroSection
           onFindMeal={() => handleNavigateSection("pantry-matcher", true)}
@@ -609,385 +595,146 @@ function App() {
 
         <section id="protocol-engine" className="generator-section">
           <div className="generator-section-inner">
-          <div className="generator-header-bar">
-            <div className="generator-title-group">
-              <span className="generator-eyebrow">{t("Your plan")}</span>
-              <h2 className="generator-main-title">{t("Calculate your nutrition plan")}</h2>
-              <p className="generator-subtitle">
-                {t("Add a few details and we will calculate your energy needs, macronutrient targets, and a day of meals built around them.")}
-              </p>
-            </div>
-
-            <div className="generator-actions">
-              <button className="btn-demo-quick" type="button" disabled={loading} onClick={() => loadDemoProfile(true)}>
-                {t("Explore sample plan")}
-              </button>
-              <button className="btn-reset-quick" type="button" disabled={loading} onClick={resetForm}>
-                {t("Reset")}
-              </button>
-              <button
-                id="history-drawer-toggle"
-                className="btn-demo-quick"
-                type="button"
-                onClick={() => setShowHistory(!showHistory)}
-                title={t("View saved nutrition plans")}
-                aria-expanded={showHistory}
-                aria-controls="saved-plans-drawer"
-              >
-                {t("Saved plans")}{history.length > 0 ? ` (${history.length})` : ""}
-              </button>
-            </div>
-          </div>
-
-          <div id="planner-status" className="status-banner" role="status">{statusMessage}</div>
-
-          {showHistory && (
-            <div className="history-drawer" id="saved-plans-drawer">
-              <div className="history-header">
-                <h3>{t("Saved plans")}</h3>
-                <button className="close-btn" type="button" onClick={() => setShowHistory(false)} aria-label="Close saved plans">×</button>
+            <div className="generator-header-bar">
+              <div className="generator-title-group">
+                <span className="generator-eyebrow">{t("Your plan")}</span>
+                <h2 className="generator-main-title">{t("Calculate your nutrition plan")}</h2>
+                <p className="generator-subtitle">
+                  {t("Add a few details and we will calculate your energy needs, macronutrient targets, and a day of meals built around them.")}
+                </p>
               </div>
-              {history.length === 0 ? (
-                <p className="no-history">{t("No saved plans yet. Generate your first plan to see it here.")}</p>
-              ) : (
-                <div className="history-list">
-                  {history.map((h) => {
-                    const title = h.title || h.user_id;
-                    return (
-                      <div key={h.browserId} className="grid gap-2">
-                        <button type="button" className="history-item text-left" onClick={() => {
-                          setMealPlan(h);
-                          setPlanProfile(null);
-                          setEatenMeals({});
-                          setSelectedDay(Object.keys(h.days || {})[0] || "Monday");
-                          setShowHistory(false);
-                          setStatusMessage("Restored saved plan for {user} ({date})", { user: title, date: h.date });
-                          requestAnimationFrame(() => {
-                            const results = document.getElementById("results-dashboard");
-                            results?.focus({ preventScroll: true });
-                            results?.scrollIntoView({ behavior: "smooth", block: "start" });
-                          });
-                        }}>
-                          <span>
-                            <strong>{title}</strong>
-                            <span className="history-date">{h.is_weekly ? t("7-day plan") : t("1-day plan")} · {h.date}</span>
-                          </span>
-                          <span className="history-cal">{h.target_calories} {t("kcal")}</span>
-                        </button>
-                        <div className="flex gap-2">
-                          <button type="button" className="copy-grocery-btn" onClick={() => setHistoryAction({ kind: "rename", planId: h.browserId, title })}>{t("Rename")}</button>
-                          <button type="button" className="copy-grocery-btn" onClick={() => setHistoryAction({ kind: "delete", planId: h.browserId, title })}>{t("Delete")}</button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
 
-          <form
-            className="floating-form"
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleGeneratePlan("1day");
-            }}
-          >
-            <div className="field">
-              <label htmlFor="profile-name">{t("Full name (optional)")}</label>
-              <input
-                id="profile-name"
-                name="name"
-                maxLength={100}
-                placeholder={t("e.g. Aarav Sharma (or leave blank for 'You')")}
-                value={form.name}
-                onChange={handleChange}
-                autoComplete="name"
-              />
-            </div>
-
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor="profile-age">{t("Age")}</label>
-                <input
-                  id="profile-age"
-                  aria-invalid={status?.invalidFields.includes("age") || undefined}
-                  aria-describedby={status?.invalidFields.includes("age") ? "planner-status" : undefined}
-                  name="age"
-                  type="number"
-                  min={measurementLimits.age[0]}
-                  max={measurementLimits.age[1]}
-                  placeholder={t("Years")}
-                  value={form.age}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="profile-sex">{t("Sex")}</label>
-                <select id="profile-sex" name="sex" value={form.sex} onChange={handleChange}>
-                  <option value="male">{t("Male")}</option>
-                  <option value="female">{t("Female")}</option>
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="profile-activity">{t("Activity level")}</label>
-                <select id="profile-activity" name="activity" value={form.activity} onChange={handleChange}>
-                  <option value="low">{t("Low — mostly seated")}</option>
-                  <option value="medium">{t("Moderate — 3–4 workouts")}</option>
-                  <option value="high">{t("High — daily training")}</option>
-                </select>
+              <div className="generator-actions">
+                <button className="btn-demo-quick" type="button" disabled={loading} onClick={() => loadDemoProfile(true)}>
+                  {t("Explore sample plan")}
+                </button>
+                <button className="btn-reset-quick" type="button" disabled={loading} onClick={resetForm}>
+                  {t("Reset")}
+                </button>
+                <button
+                  id="history-drawer-toggle"
+                  className="btn-demo-quick"
+                  type="button"
+                  onClick={() => setShowHistory(!showHistory)}
+                  title={t("View saved nutrition plans")}
+                  aria-expanded={showHistory}
+                  aria-controls="saved-plans-drawer"
+                >
+                  {t("Saved plans")}{history.length > 0 ? ` (${history.length})` : ""}
+                </button>
               </div>
             </div>
 
-            <div className="field-row">
-              <div className="field">
-                <div className="field-label-row">
-                  <label htmlFor="profile-height">{unitSystem === "metric" ? t("Height (cm)") : t("Height (inches)")}</label>
-                  <button type="button" className="unit-toggle" onClick={toggleUnitSystem}>
-                    {unitSystem === "metric" ? t("Use imperial") : t("Use metric")}
-                  </button>
-                </div>
-                <input
-                  id="profile-height"
-                  aria-invalid={status?.invalidFields.includes("height_cm") || undefined}
-                  aria-describedby={status?.invalidFields.includes("height_cm") ? "planner-status" : undefined}
-                  name="height_cm"
-                  type="number"
-                  min={displayMeasurement(measurementLimits.height_cm[0], "height_cm", unitSystem)}
-                  max={displayMeasurement(measurementLimits.height_cm[1], "height_cm", unitSystem)}
-                  step="any"
-                  placeholder={unitSystem === "metric" ? t("Height in cm") : t("Total inches")}
-                  value={displayMeasurement(form.height_cm, "height_cm", unitSystem)}
-                  onChange={handleChange}
-                  required
-                />
-                <span className="field-hint">
-                  {unitSystem === "metric" ? t("Centimetres") : t("Total inches, e.g. 70")}
-                </span>
-              </div>
-              <div className="field">
-                <label htmlFor="profile-weight">{unitSystem === "metric" ? t("Weight (kg)") : t("Weight (lbs)")}</label>
-                <input
-                  id="profile-weight"
-                  aria-invalid={status?.invalidFields.includes("weight_kg") || undefined}
-                  aria-describedby={status?.invalidFields.includes("weight_kg") ? "planner-status" : undefined}
-                  name="weight_kg"
-                  type="number"
-                  min={displayMeasurement(measurementLimits.weight_kg[0], "weight_kg", unitSystem)}
-                  max={displayMeasurement(measurementLimits.weight_kg[1], "weight_kg", unitSystem)}
-                  step="any"
-                  placeholder={unitSystem === "metric" ? t("Weight in kg") : t("Weight in pounds")}
-                  value={displayMeasurement(form.weight_kg, "weight_kg", unitSystem)}
-                  onChange={handleChange}
-                  required
-                />
-                <span className="field-hint">
-                  {unitSystem === "metric" ? t("Kilograms") : t("Pounds")}
-                </span>
-              </div>
-              <div className="field">
-                <label htmlFor="profile-goal">{t("Fitness goal")}</label>
-                <select id="profile-goal" name="goal" value={form.goal} onChange={handleChange}>
-                  <option value="weight_loss">{t("Weight loss — calorie deficit")}</option>
-                  <option value="muscle_gain">{t("Muscle gain — lean surplus")}</option>
-                  <option value="maintain">{t("Maintain weight")}</option>
-                </select>
-              </div>
-            </div>
+            <div id="planner-status" className="status-banner" role="status">{statusMessage}</div>
 
-            {liveMetrics && (
-              <BmiGaugeVisualizer
-                bmi={liveMetrics.bmi}
-                category={liveMetrics.category}
-                catColor={liveMetrics.catColor}
-                tdee={liveMetrics.tdee}
-                waterLiters={liveMetrics.waterLiters}
+            {showHistory && (
+              <SavedPlansDrawer
+                history={history}
+                onRestorePlan={handleRestorePlan}
+                onClose={() => setShowHistory(false)}
+                onRequestAction={setHistoryAction}
               />
             )}
 
-            <div className="field-row fields-2">
-              <div className="field">
-                <label htmlFor="profile-diet">{t("Diet preference")}</label>
-                <select id="profile-diet" name="diet" value={form.diet} onChange={handleChange}>
-                  <option value="indian vegetarian">{t("Indian vegetarian")}</option>
-                  <option value="jain vegetarian">{t("Jain vegetarian (no onion, garlic, roots)")}</option>
-                  <option value="vrat fasting">{t("Vrat / Fasting friendly (Navratri/Ekadashi)")}</option>
-                  <option value="indian vegan">{t("Indian vegan (dairy-free)")}</option>
-                  <option value="indian eggetarian">{t("Eggetarian")}</option>
-                  <option value="indian non-vegetarian">{t("Indian non-vegetarian")}</option>
-                  <option value="balanced">{t("Balanced (vegetarian and non-vegetarian)")}</option>
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="profile-allergies">{t("Allergies and exclusions")}</label>
-                <input
-                  id="profile-allergies"
-                  name="allergies"
-                  placeholder={t("e.g. milk, peanuts, shellfish")}
-                  value={form.allergies}
-                  onChange={handleChange}
-                />
-                <span className="field-hint">{t("Separate multiple items with commas.")}</span>
-              </div>
-            </div>
-
-            <div className="field-row fields-2">
-              <div className="field">
-                <label htmlFor="profile-cuisine">{t("Regional Indian Cuisine")}</label>
-                <select id="profile-cuisine" name="cuisine" value={form.cuisine || "any"} onChange={handleChange}>
-                  <option value="any">{t("All Regional & Pan-Indian Cuisines")}</option>
-                  <option value="north_indian">{t("North Indian (Roti, Dal, Paneer, Rajma)")}</option>
-                  <option value="south_indian">{t("South Indian (Idli, Dosa, Sambar, Ragi)")}</option>
-                  <option value="west_indian">{t("West Indian (Bhakri, Thepla, Dhokla, Usal)")}</option>
-                  <option value="east_indian">{t("East Indian (Rice, Rohu Fish, Posto, Dalma)")}</option>
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="profile-budget">{t("Budget / Ingredient Style")}</label>
-                <select id="profile-budget" name="budget" value={form.budget || "medium"} onChange={handleChange}>
-                  <option value="low">{t("Desi Staples / Pocket-friendly (Sattu, Chana, Millets)")}</option>
-                  <option value="medium">{t("Moderate (Fresh Daily Produce & Paneer)")}</option>
-                  <option value="high">{t("Premium (Seeds, Nuts, Organic Produce)")}</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="field-row fields-full" style={{ gridColumn: "1 / -1", marginTop: "6px" }}>
-              <div className="field" style={{ width: "100%" }}>
-                <label>{t("Health Focus & Conditions (ICMR Targeted)")}</label>
-                <div className="condition-chips-wrap">
-                  {[
-                    { id: "diabetes", label: t("Diabetes / Pre-diabetes (Low GI)") },
-                    { id: "pcos", label: t("PCOS / Hormonal Balance") },
-                    { id: "hypertension", label: t("Hypertension (Low Sodium)") },
-                    { id: "thyroid", label: t("Thyroid Support") },
-                    { id: "fatty_liver", label: t("Fatty Liver Care") },
-                  ].map((cond) => {
-                    const active = (form.conditions || []).includes(cond.id);
-                    return (
-                      <button
-                        key={cond.id}
-                        type="button"
-                        onClick={() => handleConditionToggle(cond.id)}
-                        className={`condition-chip-btn ${active ? "active" : ""}`}
-                      >
-                        <span className="condition-chip-icon">{active ? "✓" : "+"}</span>
-                        <span>{cond.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="btn-actions-row">
-              <button
-                className="generate-btn"
-                type="submit"
-                disabled={loading}
-              >
-                {loading && generatingType === "1day" ? (
-                  <>
-                    <span className="spinner"></span>
-                    <span>{t("Generating daily plan…")}</span>
-                  </>
-                ) : (
-                  t("Generate 1-day plan")
-                )}
-              </button>
-
-              <button
-                className="generate-btn weekly-btn"
-                type="button"
-                disabled={loading}
-                onClick={() => handleGeneratePlan("7day")}
-              >
-                {loading && generatingType === "7day" ? (
-                  <>
-                    <span className="spinner"></span>
-                    <span>{t("Building weekly plan…")}</span>
-                  </>
-                ) : (
-                  t("Generate 7-day plan")
-                )}
-              </button>
-            </div>
-          </form>
-
-          {mealPlan ? (
-            <MealPlanDisplay
-              key={mealPlan.browserId}
-              plan={mealPlan}
-              onSwapMeal={mealPlan.swapPreferences ? handleSwapMeal : undefined}
-              onAdjustPortions={handleAdjustPortions}
-              profile={form}
-              selectedDay={selectedDay}
-              onSelectDay={setSelectedDay}
-              onStartCooking={(meal) => setCookingMeal(meal)}
-              onOpenFridgeSheet={() => setShowFridgeSheet(true)}
+            <ProfileForm
+              form={form}
+              status={status}
+              unitSystem={unitSystem}
+              liveMetrics={liveMetrics}
+              loading={loading}
+              generatingType={generatingType}
+              onChange={handleChange}
+              onConditionToggle={handleConditionToggle}
+              onToggleUnitSystem={toggleUnitSystem}
+              onGeneratePlan={handleGeneratePlan}
             />
-          ) : (
-            <div className="empty-state">
-              <span className="section-eyebrow">{t("Your plan")}</span>
-              <h2>{t("Nutrition tailored to your everyday life")}</h2>
-              <p>
-                {t("Add your details above to generate a daily or 7-day plan with practical recipes, clear macro targets, and a categorized grocery list.")}
-              </p>
-              {history.length > 0 && (
-                <div className="empty-history-action">
-                  <button
-                    id="empty-state-history-btn"
-                    className="btn btn-outline"
-                    type="button"
-                    onClick={() => {
-                      setShowHistory(true);
-                      const el = document.getElementById("protocol-engine");
-                      if (el) el.scrollIntoView({ behavior: "smooth" });
-                    }}
-                  >
-                    <Icon.notebook className="icon" />
-                    {t("View saved plans")} ({history.length})
-                  </button>
-                </div>
-              )}
-              <div className="empty-features">
-                <div className="feature-card">
-                  <h3>{t("7-day weekly planner")}</h3>
-                  <p>{t("Varied recipes from Monday to Sunday, built around your daily calorie target.")}</p>
-                </div>
-                <div className="feature-card">
-                  <h3>{t("Macro breakdowns")}</h3>
-                  <p>{t("A clear view of protein, carbohydrates, and fats for every plan.")}</p>
-                </div>
-                <div className="feature-card">
-                  <h3>{t("Step-by-step recipes")}</h3>
-                  <p>{t("Prep time, cook time, ingredients, and concise methods for each meal.")}</p>
-                </div>
-                <div className="feature-card">
-                  <h3>{t("Hydration tracking")}</h3>
-                  <p>{t("A personalized daily water goal with simple one-tap logging.")}</p>
+
+            {mealPlan ? (
+              <MealPlanDisplay
+                key={mealPlan.browserId}
+                plan={mealPlan}
+                onSwapMeal={mealPlan.swapPreferences ? handleSwapMeal : undefined}
+                onAdjustPortions={handleAdjustPortions}
+                profile={form}
+                selectedDay={selectedDay}
+                onSelectDay={setSelectedDay}
+                onStartCooking={(meal) => setCookingMeal(meal)}
+                onOpenFridgeSheet={() => setShowFridgeSheet(true)}
+              />
+            ) : (
+              <div className="empty-state">
+                <span className="section-eyebrow">{t("Your plan")}</span>
+                <h2>{t("Nutrition tailored to your everyday life")}</h2>
+                <p>
+                  {t("Add your details above to generate a daily or 7-day plan with practical recipes, clear macro targets, and a categorized grocery list.")}
+                </p>
+                {history.length > 0 && (
+                  <div className="empty-history-action">
+                    <button
+                      id="empty-state-history-btn"
+                      className="btn btn-outline"
+                      type="button"
+                      onClick={() => {
+                        setShowHistory(true);
+                        const el = document.getElementById("protocol-engine");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                      }}
+                    >
+                      <Icon.notebook className="icon" />
+                      {t("View saved plans")} ({history.length})
+                    </button>
+                  </div>
+                )}
+                <div className="empty-features">
+                  <div className="feature-card">
+                    <h3>{t("7-day weekly planner")}</h3>
+                    <p>{t("Varied recipes from Monday to Sunday, built around your daily calorie target.")}</p>
+                  </div>
+                  <div className="feature-card">
+                    <h3>{t("Macro breakdowns")}</h3>
+                    <p>{t("A clear view of protein, carbohydrates, and fats for every plan.")}</p>
+                  </div>
+                  <div className="feature-card">
+                    <h3>{t("Step-by-step recipes")}</h3>
+                    <p>{t("Prep time, cook time, ingredients, and concise methods for each meal.")}</p>
+                  </div>
+                  <div className="feature-card">
+                    <h3>{t("Hydration tracking")}</h3>
+                    <p>{t("A personalized daily water goal with simple one-tap logging.")}</p>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-          <WaterTracker weight_kg={form.weight_kg || 70} />
-          {mealPlan && (
-            <CalorieTracker
-              plan={mealPlan}
-              eatenMeals={eatenMeals[selectedDay] || {}}
-              currentDay={selectedDay}
-              onToggleMeal={(name) => setEatenMeals((previous) => {
-                const day = previous[selectedDay] || {};
-                return { ...previous, [selectedDay]: { ...day, [name]: !day[name] } };
-              })}
+            )}
+
+            <WaterTracker weight_kg={form.weight_kg || 70} />
+
+            {mealPlan && (
+              <CalorieTracker
+                plan={mealPlan}
+                eatenMeals={eatenMeals[selectedDay] || {}}
+                currentDay={selectedDay}
+                onToggleMeal={(name) => setEatenMealsForActivePlan((previous) => {
+                  const day = previous[selectedDay] || {};
+                  return { ...previous, [selectedDay]: { ...day, [name]: !day[name] } };
+                })}
+              />
+            )}
+
+            <NutritionAssistant
+              form={form}
+              mealPlan={mealPlan}
+              onRequestApi={requestPlanApi}
             />
-          )}
           </div>
         </section>
 
-        <ThaliBuilder diet={form.diet} allergies={form.allergies} />
+        <ThaliBuilder
+          diet={form.diet}
+          allergies={form.allergies}
+          mealPlan={mealPlan}
+          selectedDay={selectedDay}
+          onApplyToPlan={handleApplyThaliToPlan}
+        />
 
         <PantryMatcher
           diet={form.diet}
